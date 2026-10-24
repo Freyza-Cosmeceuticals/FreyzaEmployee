@@ -32,7 +32,6 @@ class RouteRepositoryImpl(
   }
 
   override fun clearCache() {
-    throw NotImplementedError()
   }
 
   override fun observeAllRoutesWithLocation(): Flow<List<RouteWithLocation>> {

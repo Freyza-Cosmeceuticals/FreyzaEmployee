@@ -24,7 +24,7 @@ class LocationRepositoryImpl(
   }
 
   override fun clearCache() {
-    throw NotImplementedError()
+
   }
 
   override fun observeAllLocations(): Flow<List<Location>> {

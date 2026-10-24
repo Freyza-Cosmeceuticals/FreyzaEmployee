@@ -135,25 +135,42 @@ fun FreyzaReportDetailAppBar(
 
   TopAppBar(
     navigationIcon = {
-    IconButton(
-      onClick = {
-        navigateUp()
-      }, enabled = enabled
-    ) {
-      Icon(
-        painterResource(R.drawable.arrow_back_24px),
-        contentDescription = stringResource(R.string.content_description_navigate_back)
+      IconButton(
+        onClick = {
+          navigateUp()
+        }, enabled = enabled
+      ) {
+        Icon(
+          painterResource(R.drawable.arrow_back_24px),
+          contentDescription = stringResource(R.string.content_description_navigate_back)
+        )
+      }
+    }, title = {
+      Text(
+        "Daily Report", maxLines = 1, overflow = TextOverflow.Ellipsis
       )
-    }
-  }, title = {
-    Text(
-      "Daily Report", maxLines = 1, overflow = TextOverflow.Ellipsis
-    )
-  }, colors = TopAppBarDefaults.topAppBarColors(
-    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-    titleContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
-    navigationIconContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer)
-  ), modifier = modifier
+    }, colors = TopAppBarDefaults.topAppBarColors(
+      containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+      titleContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
+      navigationIconContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer)
+    ), modifier = modifier
+  )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FreyzaExpenseAppBar(modifier: Modifier = Modifier) {
+  TopAppBar(
+    title = {
+      Text(
+        stringResource(R.string.app_bar_title_expenses),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+    }, colors = TopAppBarDefaults.topAppBarColors(
+      containerColor = MaterialTheme.colorScheme.primaryContainer,
+      titleContentColor = contentColorFor(MaterialTheme.colorScheme.primaryContainer),
+    ), modifier = modifier
   )
 }
 
@@ -169,36 +186,36 @@ fun FreyzaVisitDetailAppBar(
 
   TopAppBar(
     navigationIcon = {
-    IconButton(
-      onClick = {
-        navigateUp()
-      }, enabled = enabled
-    ) {
-      Icon(
-        painterResource(R.drawable.arrow_back_24px),
-        contentDescription = stringResource(R.string.content_description_navigate_back)
-      )
-    }
-  }, title = {
-    Text(
-      if (visitType != null) "${visitType.titleCase()} Visit" else "Visit Details",
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis
-    )
-  }, actions = {
-    if (onEditClick != null) {
-      IconButton(onClick = onEditClick) {
+      IconButton(
+        onClick = {
+          navigateUp()
+        }, enabled = enabled
+      ) {
         Icon(
-          painter = painterResource(R.drawable.edit_24px),
-          contentDescription = stringResource(R.string.content_description_edit_visit)
+          painterResource(R.drawable.arrow_back_24px),
+          contentDescription = stringResource(R.string.content_description_navigate_back)
         )
       }
-    }
-  }, colors = TopAppBarDefaults.topAppBarColors(
-    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-    titleContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
-    navigationIconContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer)
-  ), modifier = modifier
+    }, title = {
+      Text(
+        if (visitType != null) "${visitType.titleCase()} Visit" else "Visit Details",
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+    }, actions = {
+      if (onEditClick != null) {
+        IconButton(onClick = onEditClick) {
+          Icon(
+            painter = painterResource(R.drawable.edit_24px),
+            contentDescription = stringResource(R.string.content_description_edit_visit)
+          )
+        }
+      }
+    }, colors = TopAppBarDefaults.topAppBarColors(
+      containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+      titleContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
+      navigationIconContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer)
+    ), modifier = modifier
   )
 }
 
@@ -214,36 +231,36 @@ fun FreyzaAddVisitAppBar(
 
   TopAppBar(
     navigationIcon = {
-    IconButton(
-      onClick = {
-        navigateUp()
-      }, enabled = enabled
-    ) {
-      Icon(
-        painterResource(R.drawable.arrow_back_24px),
-        contentDescription = stringResource(R.string.content_description_navigate_back)
-      )
-    }
-  }, title = {
-    if (visitType != null) {
-      Text(
-        stringResource(
-          if (isEdit) R.string.app_bar_title_edit_specific_visit else R.string.app_bar_title_add_specific_visit,
-          visitType.titleCase()
-        ), maxLines = 1, overflow = TextOverflow.Ellipsis
-      )
-    } else {
-      Text(
-        stringResource(if (isEdit) R.string.app_bar_title_edit_visit else R.string.app_bar_title_add_visit),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-    }
-  }, colors = TopAppBarDefaults.topAppBarColors(
-    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-    titleContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
-    navigationIconContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer)
-  ), modifier = modifier
+      IconButton(
+        onClick = {
+          navigateUp()
+        }, enabled = enabled
+      ) {
+        Icon(
+          painterResource(R.drawable.arrow_back_24px),
+          contentDescription = stringResource(R.string.content_description_navigate_back)
+        )
+      }
+    }, title = {
+      if (visitType != null) {
+        Text(
+          stringResource(
+            if (isEdit) R.string.app_bar_title_edit_specific_visit else R.string.app_bar_title_add_specific_visit,
+            visitType.titleCase()
+          ), maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+      } else {
+        Text(
+          stringResource(if (isEdit) R.string.app_bar_title_edit_visit else R.string.app_bar_title_add_visit),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+    }, colors = TopAppBarDefaults.topAppBarColors(
+      containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+      titleContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer),
+      navigationIconContentColor = contentColorFor(MaterialTheme.colorScheme.tertiaryContainer)
+    ), modifier = modifier
   )
 }
 

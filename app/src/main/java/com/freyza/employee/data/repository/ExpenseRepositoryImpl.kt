@@ -1,0 +1,131 @@
+package com.freyza.employee.data.repository
+
+import com.freyza.employee.core.AppConfig
+import com.freyza.employee.core.Result
+import com.freyza.employee.core.network.ApiErrorResponse
+import com.freyza.employee.core.network.ApiException
+import com.freyza.employee.core.network.safeApiCall
+import com.freyza.employee.core.util.Logger
+import com.freyza.employee.data.mappers.toDomain
+import com.freyza.employee.data.mappers.toDto
+import com.freyza.employee.data.network.dto.ExpenseReportSummaryDto
+import com.freyza.employee.domain.model.ExpenseReportSummary
+import com.freyza.employee.domain.model.SubmitExpenseRequest
+import com.freyza.employee.domain.repository.ExpenseRepository
+import io.github.jan.supabase.auth.Auth
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.format
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ExpenseSummaryResponse(
+  @SerialName("success") val success: Boolean,
+  @SerialName("data") val data: List<ExpenseReportSummaryDto>,
+)
+
+class ExpenseRepositoryImpl(
+  private val httpClient: HttpClient,
+  private val appConfig: AppConfig,
+  private val auth: Auth,
+) : ExpenseRepository {
+
+  companion object {
+    const val TAG = "ExpenseRepo"
+  }
+
+  override suspend fun getAllExpenses(
+    numExpenses: Int,
+    employeeId: String,
+    forceRefresh: Boolean,
+  ): Result<List<ExpenseReportSummary>> {
+    return safeApiCall(TAG, auth) { token ->
+      withContext(Dispatchers.IO) {
+        val response = httpClient.get("${appConfig.apiUrl}/api/expense/summary") {
+          header(HttpHeaders.Authorization, "Bearer $token")
+          contentType(ContentType.Application.Json)
+
+//          parameter("months", listOf("").joinToString(","))
+          parameter("limit", numExpenses)
+          parameter("employeeId", employeeId)
+        }
+
+        if (response.status.isSuccess()) {
+          val expenseResponse = response.body<ExpenseSummaryResponse>()
+          if (expenseResponse.success) {
+            val expenses = expenseResponse.data.map { it.toDomain() }
+            // upsert db
+            expenses
+          } else {
+            throw Exception("Unable to fetch expenses")
+          }
+        } else {
+          val error = try {
+            response.body<ApiErrorResponse>()
+          } catch (e: Exception) {
+            ApiErrorResponse(message = response.status.description)
+          }
+          Logger.e(TAG, "API Error: ${response.status} - $error")
+          throw ApiException(response.status.value, error, error.message)
+        }
+      }
+    }
+  }
+
+  override suspend fun getExpenseReport(month: LocalDate?): Result<ExpenseReportSummary> {
+    return safeApiCall(TAG, auth) { token ->
+      withContext(Dispatchers.IO) {
+        val response = httpClient.get("${appConfig.apiUrl}/api/expense") {
+          header(HttpHeaders.Authorization, "Bearer $token")
+          contentType(ContentType.Application.Json)
+
+          if (month != null) {
+            parameter("month", month.format(LocalDate.Formats.ISO))
+          }
+        }
+
+        if (response.status.isSuccess()) {
+          response.body<ExpenseReportSummaryDto>().toDomain()
+        } else {
+          throw Exception("Unable to fetch expense report: ${response.status.description}")
+        }
+      }
+    }
+  }
+
+  override suspend fun submitExpenseReport(
+    month: String?,
+    submitExpense: SubmitExpenseRequest,
+  ): Result<Unit> {
+    return safeApiCall(TAG, auth) { token ->
+      withContext(Dispatchers.IO) {
+        val response = httpClient.post("${appConfig.apiUrl}/api/expense") {
+          header(HttpHeaders.Authorization, "Bearer $token")
+          contentType(ContentType.Application.Json)
+
+          if (!month.isNullOrEmpty()) {
+            parameter("month", month)
+          }
+          setBody(submitExpense.toDto())
+        }
+
+        if (!response.status.isSuccess()) {
+          throw Exception("Unable to submit expense report: ${response.status.description}")
+        }
+      }
+    }
+  }
+}
