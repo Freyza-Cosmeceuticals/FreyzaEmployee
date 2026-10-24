@@ -4,6 +4,7 @@ import com.freyza.employee.domain.model.VisitType
 import com.freyza.employee.presentation.ui.viewmodels.AddVisitViewModel
 import com.freyza.employee.presentation.ui.viewmodels.AppUpdateViewModel
 import com.freyza.employee.presentation.ui.viewmodels.DailyReportViewModel
+import com.freyza.employee.presentation.ui.viewmodels.ExpenseDetailViewModel
 import com.freyza.employee.presentation.ui.viewmodels.ExpenseViewModel
 import com.freyza.employee.presentation.ui.viewmodels.HomeViewModel
 import com.freyza.employee.presentation.ui.viewmodels.LoginViewModel
@@ -12,6 +13,7 @@ import com.freyza.employee.presentation.ui.viewmodels.ReportDetailViewModel
 import com.freyza.employee.presentation.ui.viewmodels.SessionViewModel
 import com.freyza.employee.presentation.ui.viewmodels.TravelPlanViewModel
 import com.freyza.employee.presentation.ui.viewmodels.VisitDetailViewModel
+import kotlinx.datetime.LocalDate
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -34,6 +36,15 @@ val viewModelModule = module {
       snackbarManager = get(),
       serverTime = get(),
       syncManager = get()
+    )
+  }
+  viewModel { (expenseMonth: LocalDate) ->
+    ExpenseDetailViewModel(
+      expenseMonth = expenseMonth,
+      sessionManager = get(),
+      expenseRepository = get(),
+      serverTime = get(),
+      snackbarManager = get()
     )
   }
   viewModel { (visitId: String) ->

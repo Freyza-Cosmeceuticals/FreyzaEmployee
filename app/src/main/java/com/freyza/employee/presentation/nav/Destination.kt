@@ -44,6 +44,9 @@ sealed class NavRoutes {
     data class ReportDetail(val reportId: String) : Authenticated()
 
     @Serializable
+    data class ExpenseDetail(val expenseMonth: String) : Authenticated()
+
+    @Serializable
     data class VisitDetail(val visitId: String) : Authenticated()
 
     @Serializable
