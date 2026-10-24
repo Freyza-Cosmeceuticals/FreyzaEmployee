@@ -16,6 +16,7 @@ import com.freyza.employee.domain.model.VisitType
 import com.freyza.employee.presentation.ui.authenticated.addvisit.AddVisitScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.dailyreport.DailyReportScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.expense.ExpenseScreenRoute
+import com.freyza.employee.presentation.ui.authenticated.expensedetail.ExpenseDetailScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.home.HomeScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.profile.ProfileScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.reportdetail.ReportDetailScreenRoute
@@ -23,8 +24,11 @@ import com.freyza.employee.presentation.ui.authenticated.travelplan.TravelPlanSc
 import com.freyza.employee.presentation.ui.authenticated.visitdetail.VisitDetailScreenRoute
 import com.freyza.employee.presentation.ui.unauthenticated.login.LoginScreenRoute
 import com.freyza.employee.presentation.ui.viewmodels.AddVisitViewModel
+import com.freyza.employee.presentation.ui.viewmodels.ExpenseDetailViewModel
 import com.freyza.employee.presentation.ui.viewmodels.ReportDetailViewModel
 import com.freyza.employee.presentation.ui.viewmodels.VisitDetailViewModel
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.format
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -145,7 +149,13 @@ fun NavGraphBuilder.authenticatedGraph(
     }
 
     composable<NavRoutes.Authenticated.Expenses> { navBackStackEntry ->
-      ExpenseScreenRoute(onNavigateToExpenseDetail = { expenseId -> })
+      ExpenseScreenRoute(onNavigateToExpenseDetail = { expenseMonth ->
+        navController.navigate(
+          route = NavRoutes.Authenticated.ExpenseDetail(
+            expenseMonth = expenseMonth.format(LocalDate.Formats.ISO)
+          )
+        )
+      })
     }
 
     composable<NavRoutes.Authenticated.ReportDetail> { navBackStackEntry ->
@@ -196,6 +206,21 @@ fun NavGraphBuilder.authenticatedGraph(
               type = visitType, reportId = reportId, employeeId = employeeId
             )
           )
+        })
+    }
+
+    composable<NavRoutes.Authenticated.ExpenseDetail> { navBackStackEntry ->
+      val expenseMonthString =
+        navBackStackEntry.toRoute<NavRoutes.Authenticated.ExpenseDetail>().expenseMonth
+      val expenseMonth = LocalDate.parse(expenseMonthString)
+
+      val vm = koinViewModel<ExpenseDetailViewModel>(
+        parameters = { parametersOf(expenseMonth) })
+
+      ExpenseDetailScreenRoute(
+        viewModel = vm,
+        onNavigateUp = {
+          navController.popBackStack()
         })
     }
 
