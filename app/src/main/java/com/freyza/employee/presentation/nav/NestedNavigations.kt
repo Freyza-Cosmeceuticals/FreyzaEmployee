@@ -15,6 +15,7 @@ import com.freyza.employee.core.util.Logger
 import com.freyza.employee.domain.model.VisitType
 import com.freyza.employee.presentation.ui.authenticated.addvisit.AddVisitScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.dailyreport.DailyReportScreenRoute
+import com.freyza.employee.presentation.ui.authenticated.expense.ExpenseScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.home.HomeScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.profile.ProfileScreenRoute
 import com.freyza.employee.presentation.ui.authenticated.reportdetail.ReportDetailScreenRoute
@@ -68,7 +69,7 @@ fun NavGraphBuilder.authenticatedGraph(
   navigation<NavRoutes.Authenticated.NavigationRoute>(
     startDestination = NavRoutes.Authenticated.Home
   ) {
-    composable<NavRoutes.Authenticated.Home> {navBackStackEntry ->
+    composable<NavRoutes.Authenticated.Home> { navBackStackEntry ->
       val visitCreated by navBackStackEntry.savedStateHandle.getStateFlow<Boolean?>("created", null)
         .collectAsStateWithLifecycle()
 
@@ -141,6 +142,10 @@ fun NavGraphBuilder.authenticatedGraph(
           )
         )
       })
+    }
+
+    composable<NavRoutes.Authenticated.Expenses> { navBackStackEntry ->
+      ExpenseScreenRoute(onNavigateToExpenseDetail = { expenseId -> })
     }
 
     composable<NavRoutes.Authenticated.ReportDetail> { navBackStackEntry ->

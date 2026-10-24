@@ -47,7 +47,7 @@ class UserRepositoryImpl(
   }
 
   override fun clearCache() {
-    throw NotImplementedError()
+
   }
 
   override fun observeAllEmployees(): Flow<List<User>> {

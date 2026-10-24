@@ -17,7 +17,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -120,7 +119,6 @@ fun ReportDetailScreenRoute(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportDetailScreen(
   uiState: ReportDetailUiState,

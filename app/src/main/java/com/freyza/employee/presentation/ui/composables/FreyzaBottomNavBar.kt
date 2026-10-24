@@ -31,7 +31,10 @@ private const val ROUTE_PREFIX = "com.freyza.employee.presentation.nav."
 @Composable
 fun FreyzaBottomNavBar(navController: NavController, modifier: Modifier = Modifier) {
   val screens = setOf(
-    BottomNavItem.Home, BottomNavItem.TravelPlan, BottomNavItem.DailyReports,
+    BottomNavItem.Home,
+    BottomNavItem.TravelPlan,
+    BottomNavItem.DailyReports,
+    BottomNavItem.Expenses,
     BottomNavItem.Profile
   )
 
@@ -39,6 +42,7 @@ fun FreyzaBottomNavBar(navController: NavController, modifier: Modifier = Modifi
     NavRoutes.Authenticated.Home::class,
     NavRoutes.Authenticated.TravelPlan::class,
     NavRoutes.Authenticated.DailyReports::class,
+    NavRoutes.Authenticated.Expenses::class,
     NavRoutes.Authenticated.Profile::class,
     // FIXME: Until I figure out how to make selected work with this
 //    NavRoutes.Authenticated.ReportDetail::class,
@@ -99,7 +103,8 @@ private fun ActualNavBar(
 private fun FreyzaNavBarPreview() {
   FreyzaEmployeeTheme {
     ActualNavBar(
-      setOf(BottomNavItem.Home, BottomNavItem.TravelPlan, BottomNavItem.DailyReports),
+      setOf(BottomNavItem.Home, BottomNavItem.TravelPlan, BottomNavItem.DailyReports, BottomNavItem.Expenses,
+        BottomNavItem.Profile),
       rememberNavController(),
       NavDestination("")
     )
