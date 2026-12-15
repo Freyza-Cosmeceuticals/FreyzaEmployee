@@ -1,19 +1,28 @@
 package com.freyza.employee.presentation.ui.authenticated.expensedetail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -22,20 +31,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freyza.employee.BuildConfig
 import com.freyza.employee.R
 import com.freyza.employee.core.UIState
+import com.freyza.employee.core.util.DateFormatter
 import com.freyza.employee.core.util.Logger
 import com.freyza.employee.core.util.toCurrencyString
+import com.freyza.employee.core.util.toDouble
+import com.freyza.employee.core.util.toMoney
 import com.freyza.employee.domain.model.ExpenseReportSummary
 import com.freyza.employee.domain.model.User
 import com.freyza.employee.domain.model.dummyExpenseReportSummary
 import com.freyza.employee.domain.model.dummyUserEmployee
+import com.freyza.employee.presentation.ui.authenticated.expensedetail.composables.ExpenseDetailListItem
 import com.freyza.employee.presentation.ui.composables.FreyzaExpenseDetailAppBar
 import com.freyza.employee.presentation.ui.composables.LoadingIndicator
 import com.freyza.employee.presentation.ui.composables.Skeleton
@@ -63,6 +79,12 @@ fun ExpenseDetailScreenRoute(
       user = currentUser!!,
       onRefresh = { viewModel.refresh(true) },
       onNavigateUp = onNavigateUp,
+      onUpdateConfirmation = viewModel::updateConfirmation,
+      onAddOtherExpense = viewModel::addUserOtherExpense,
+      onRemoveOtherExpense = viewModel::removeUserOtherExpense,
+      onUpdateOtherDescription = viewModel::updateUserOtherExpenseDescription,
+      onUpdateOtherAmount = viewModel::updateUserOtherExpenseAmount,
+      onSubmitExpense = viewModel::submitExpense,
       modifier = modifier
     )
   }
@@ -74,11 +96,16 @@ fun ExpenseDetailScreen(
   user: User,
   onRefresh: () -> Unit,
   onNavigateUp: () -> Unit,
+  onUpdateConfirmation: (Boolean) -> Unit,
+  onAddOtherExpense: () -> Unit,
+  onRemoveOtherExpense: (String) -> Unit,
+  onUpdateOtherDescription: (String, String) -> Unit,
+  onUpdateOtherAmount: (String, String) -> Unit,
+  onSubmitExpense: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Scaffold(
-    topBar = { FreyzaExpenseDetailAppBar(navigateUp = onNavigateUp) }
-  ) { paddingValues ->
+    topBar = { FreyzaExpenseDetailAppBar(navigateUp = onNavigateUp) }) { paddingValues ->
     PullToRefreshBox(
       isRefreshing = uiState.expenseReport is UIState.Loading,
       onRefresh = onRefresh,
@@ -101,13 +128,15 @@ fun ExpenseDetailScreen(
                 Text("Expense Report Not Found")
               }
             } else {
+              val expense = result.data
+
               item("expense_header") {
                 Column(
                   modifier = Modifier.padding(
-                    vertical = dimensionResource(R.dimen.default_spacing).times(2)
+                    vertical = dimensionResource(R.dimen.default_spacing)
                   )
                 ) {
-                  ExpenseDetailHeader(expense = result.data)
+                  ExpenseDetailHeader(expense = expense)
 
                   HorizontalDivider(
                     modifier = Modifier.padding(top = dimensionResource(R.dimen.default_spacing)),
@@ -126,40 +155,47 @@ fun ExpenseDetailScreen(
                 )
               }
 
-              items(result.data.dailyRecords ?: listOf(), key = { "day_${it.date}" }) { record ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                  Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                  ) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+              items(expense.dailyRecords ?: listOf(), key = { "day_${it.date}" }) { record ->
+                ExpenseDetailListItem(
+                  title = "${DateFormatter.format(record.date, short = true)}, ${record.dayOfWeek}",
+                  subtitle = if (record.travelledFrom.isNullOrBlank() || record.travelledTo.isNullOrBlank()) {
+                    "No Travel Record"
+                  } else {
+                    "${record.travelledFrom} ➔ ${record.travelledTo}"
+                  },
+                  content = record.dayTotal.toCurrencyString(),
+                  extraContent = {
+                    if (record.hqDa.toDouble() != 0.0) {
                       Text(
-                        text = "${record.date} (${record.dayOfWeek})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                      )
-                      Text(
-                        text = record.dayTotal.toCurrencyString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                        "DA: ${record.hqDa.toCurrencyString()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                       )
                     }
+                    if (record.exHqDa.toDouble() != 0.0) {
+                      Text(
+                        "Ex-HQ DA: ${record.exHqDa.toCurrencyString()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                      )
+                    }
+
                     Text(
-                      text = "Route: ${record.travelledFrom ?: "-"} ➔ ${record.travelledTo ?: "-"}",
-                      style = MaterialTheme.typography.bodySmall,
+                      "Fare: ${record.fareCharges.toCurrencyString()}",
+                      style = MaterialTheme.typography.bodyMedium,
                       color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                      text = "DA [HQ: ${record.hqDa.toCurrencyString()}, Ex-HQ: ${record.exHqDa.toCurrencyString()}] | Fare: ${record.fareCharges.toCurrencyString()}",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.outline
-                    )
-                  }
-                }
+
+                    if (BuildConfig.DEBUG) {
+                      Text(
+                        text = "DA [HQ: ${record.hqDa.toCurrencyString()}, Ex-HQ: ${record.exHqDa.toCurrencyString()}] | Fare: ${record.fareCharges.toCurrencyString()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                      )
+                    }
+                  },
+                  modifier = Modifier.fillMaxWidth()
+                )
               }
 
               item("other_expenses_heading") {
@@ -172,32 +208,121 @@ fun ExpenseDetailScreen(
                 )
               }
 
-              items(result.data.otherExpenses, key = { "other_${it.serialNumber}" }) { item ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                  Row(
+              item("fixed_other_expense") {
+                ExpenseDetailListItem(
+                  title = "1. MOBILE AND INTERNET CHARGES",
+                  subtitle = "Included",
+                  content = 500.0.toMoney().toCurrencyString(),
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+
+              if (!expense.isVerified) {
+                items(uiState.userOtherExpenses, key = { it.id }) { input ->
+                  Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                      verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                      ) {
+                        Text(
+                          text = "Additional Other Expense",
+                          style = MaterialTheme.typography.labelMedium,
+                          color = MaterialTheme.colorScheme.secondary
+                        )
+                        IconButton(onClick = { onRemoveOtherExpense(input.id) }) {
+                          Icon(
+                            painter = painterResource(R.drawable.close_24px),
+                            contentDescription = "Delete",
+                            tint = MaterialTheme.colorScheme.error
+                          )
+                        }
+                      }
+                      OutlinedTextField(
+                        value = input.description,
+                        onValueChange = { onUpdateOtherDescription(input.id, it) },
+                        label = { Text("Description") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                      )
+                      OutlinedTextField(
+                        value = input.amount,
+                        onValueChange = { onUpdateOtherAmount(input.id, it) },
+                        label = { Text("Amount (₹)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                      )
+                    }
+                  }
+                }
+
+                item("add_other_expense_button") {
+                  FilledTonalButton(
+                    onClick = onAddOtherExpense, modifier = Modifier.fillMaxWidth()
+                  ) {
+                    Text("+ Add Other Expense")
+                  }
+                }
+
+                item("verification_section") {
+                  Column(
                     modifier = Modifier
                       .fillMaxWidth()
-                      .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                      .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                   ) {
-                    Text(
-                      text = "${item.serialNumber}. ${item.description}",
-                      style = MaterialTheme.typography.bodyMedium
+                    HorizontalDivider(
+                      thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant
                     )
-                    Text(
-                      text = item.amount.toCurrencyString(),
-                      style = MaterialTheme.typography.bodyMedium,
-                      fontWeight = FontWeight.Medium,
-                      color = MaterialTheme.colorScheme.primary
-                    )
+
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onUpdateConfirmation(!uiState.isConfirmed) }) {
+                      Checkbox(
+                        checked = uiState.isConfirmed, onCheckedChange = null
+                      )
+                      Spacer(modifier = Modifier.width(8.dp))
+                      Text(
+                        text = "I confirm all above details are true",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                      )
+                    }
+
+                    Button(
+                      onClick = onSubmitExpense,
+                      enabled = uiState.isConfirmed && !uiState.isSubmitting,
+                      modifier = Modifier.fillMaxWidth()
+                    ) {
+                      Text(if (uiState.isSubmitting) "Submitting..." else "Submit & Verify Expense")
+                    }
                   }
+                }
+              } else {
+                // If verified, display server-loaded other expenses
+                items(
+                  expense.otherExpenses.filter { it.serialNumber > 1 },
+                  key = { "other_${it.serialNumber}" }) { item ->
+                  ExpenseDetailListItem(
+                    title = "${item.serialNumber}. ${item.description}",
+                    content = item.amount.toCurrencyString(),
+                    modifier = Modifier.fillMaxWidth(),
+                  )
                 }
               }
 
               if (BuildConfig.DEBUG) {
                 item("expense_debug") {
-                  DebugExpense(result.data)
+                  DebugExpense(expense)
                 }
               }
             }
@@ -225,7 +350,7 @@ fun ExpenseDetailScreen(
                 ),
                 horizontalAlignment = Alignment.CenterHorizontally
               ) {
-                Text("Error Loading Expense Report")
+                Text(result.message ?: "Error Loading Expense Report", textAlign = TextAlign.Center)
                 FilledTonalButton(onClick = onRefresh) {
                   Text("Retry")
                 }
@@ -286,7 +411,7 @@ fun ExpenseDetailHeader(
           fontWeight = FontWeight.SemiBold
         )
         Text(
-          text = "HQ: ${expense.hq} | ${expense.designation}",
+          text = "${expense.hq} | ${expense.designation}",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -299,22 +424,16 @@ fun ExpenseDetailHeader(
           fontWeight = FontWeight.ExtraBold,
           color = MaterialTheme.colorScheme.primary
         )
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(
-            dimensionResource(R.dimen.default_spacing).times(2)
-          )
-        ) {
-          Text(
-            text = "Travel: ${expense.travelingTotal.toCurrencyString()}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline
-          )
-          Text(
-            text = "Other: ${expense.otherExpensesTotal.toCurrencyString()}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline
-          )
-        }
+        Text(
+          text = "Travel: ${expense.travelingTotal.toCurrencyString()}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.outline
+        )
+        Text(
+          text = "Other: ${expense.otherExpensesTotal.toCurrencyString()}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.outline,
+        )
       }
     }
   }
@@ -358,7 +477,12 @@ private fun ExpenseDetailScreenPreview() {
       uiState = dummyExpenseDetailUiState(),
       user = dummyUserEmployee(),
       onRefresh = {},
-      onNavigateUp = {}
-    )
+      onNavigateUp = {},
+      onUpdateConfirmation = {},
+      onAddOtherExpense = {},
+      onRemoveOtherExpense = {},
+      onUpdateOtherDescription = { _, _ -> },
+      onUpdateOtherAmount = { _, _ -> },
+      onSubmitExpense = {})
   }
 }
