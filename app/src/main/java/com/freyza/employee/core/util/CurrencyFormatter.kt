@@ -65,7 +65,9 @@ value class Money(val amount: BigDecimal) : Comparable<Money> {
     fun fromString(value: String?): Money {
       if (value.isNullOrBlank()) return ZERO
       return try {
-        Money(BigDecimal(value).setScale(2, DEFAULT_ROUNDING))
+        val sanitized = value.replace(Regex("[^\\d.-]"), "")
+        if (sanitized.isBlank() || sanitized == "-" || sanitized == "." || sanitized == "-.") return ZERO
+        Money(BigDecimal(sanitized).setScale(2, DEFAULT_ROUNDING))
       } catch (_: NumberFormatException) {
         ZERO
       }

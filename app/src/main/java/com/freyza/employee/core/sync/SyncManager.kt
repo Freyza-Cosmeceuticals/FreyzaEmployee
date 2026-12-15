@@ -14,7 +14,6 @@ import com.freyza.employee.data.local.dao.RouteDao
 import com.freyza.employee.data.local.dao.SyncStateDao
 import com.freyza.employee.data.local.dao.TravelPlanDao
 import com.freyza.employee.data.local.dao.UserDao
-import com.freyza.employee.data.local.entities.AppMetaEntity
 import com.freyza.employee.data.local.entities.SyncStateEntity
 import com.freyza.employee.data.local.entities.SyncStatus
 import com.freyza.employee.domain.repository.DailyReportRepository
@@ -103,8 +102,9 @@ class SyncManager(
         val isInitialHydration = syncStateDao.getAllSyncStates().isEmpty()
         val showModal = isInitialHydration || (forceRefresh && targets == SyncGroup.ALL)
 
-        // check TTLs for time sync
-        checkAppMetaTTLs(now, forceRefresh)
+        // request time sync
+        Logger.d(TAG, "Syncing server time...")
+        serverTime.syncTime(forceRefresh = forceRefresh)
 
         // query cached entities via repositories to check missing status
         val locationsEmpty =
@@ -309,15 +309,6 @@ class SyncManager(
           key = key, lastAttemptAt = now, status = SyncStatus.FAILED, errorMessage = result.message
         )
       )
-    }
-  }
-
-  private suspend fun checkAppMetaTTLs(now: Long, forceRefresh: Boolean) {
-    val meta = appMetaDao.getAppMeta() ?: AppMetaEntity()
-
-    if (forceRefresh || (now - meta.lastTimeSyncAt) > Constants.TTL_TIME_SYNC_MS) {
-      Logger.d(TAG, "Syncing server time...")
-      serverTime.syncTime(forceRefresh = forceRefresh)
     }
   }
 

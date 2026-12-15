@@ -230,7 +230,7 @@ fun ProfileScreen(
               } else {
                 "Never"
               }
-              "${state.key}: ${state.status.name} ($lastSyncStr)"
+              "${state.key}: ${state.status.name} ($lastSyncStr)\n"
             }
             Text(formattedStates, style = MaterialTheme.typography.bodySmall)
           }
