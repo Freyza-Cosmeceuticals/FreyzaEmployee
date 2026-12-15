@@ -135,6 +135,17 @@ class HomeViewModel(
   init {
     Logger.i(TAG, "Init")
     observeServerTime()
+    observeCurrentEmployee()
+  }
+
+  private fun observeCurrentEmployee() {
+    viewModelScope.launch {
+      sessionManager.currentEmployee.filterNotNull().collect { _ ->
+        if (_uiState.value.currentDailyReport == null && !uiState.value.isLoading) {
+          refresh()
+        }
+      }
+    }
   }
 
   private fun observeServerTime() {
@@ -142,6 +153,10 @@ class HomeViewModel(
       serverTime.isSynced.collect { synced ->
         if (synced) {
           _uiState.update { it.copy(today = serverTime.nowLocalDateTime()) }
+          val empId = sessionManager.currentEmployee.value?.id
+          if (empId != null && _uiState.value.currentDailyReport == null) {
+            refresh()
+          }
         }
       }
     }
@@ -209,7 +224,12 @@ class HomeViewModel(
       }
 
       is Result.Error -> {
-        _uiState.update { it.copy(errorMessage = "Unable to fetch daily report") }
+        _uiState.update {
+          it.copy(
+            errorMessage = "Unable to fetch daily report",
+            showCreateReportSheet = false
+          )
+        }
         Logger.e(TAG, "Fetch daily report failed: ${result.message}")
       }
 

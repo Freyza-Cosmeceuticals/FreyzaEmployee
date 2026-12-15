@@ -124,7 +124,7 @@ class DailyReportRepositoryImpl(
       }
     }
 
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       val thisDate = DateFormatter.format(today, DateFormatter.FormattingType.MACHINE)
       val selectQuery = if (withVisits) SELECT_WITH_VISITS else SELECT_ALL
 
@@ -139,7 +139,7 @@ class DailyReportRepositoryImpl(
         ) {
           filter {
             DailyReportDto::employeeId eq employeeId
-            DailyReportDto::date eq today
+            DailyReportDto::date eq thisDate
           }
         }.decodeSingleOrNull<DailyReportDto>()
 
@@ -194,7 +194,7 @@ class DailyReportRepositoryImpl(
 
     val selectQuery = if (withVisits) SELECT_WITH_VISITS else SELECT_ALL
 
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Querying recent daily reports withVisits=${withVisits}")
 
@@ -282,7 +282,7 @@ class DailyReportRepositoryImpl(
       }
     }
 
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Querying visits for current employee and dailyReportId: $dailyReportId")
 
@@ -313,7 +313,7 @@ class DailyReportRepositoryImpl(
 
     val selectQuery = if (withVisits) SELECT_WITH_VISITS else SELECT_ALL
 
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Querying dailyReport with id: $id withVisits=$withVisits from network")
 
@@ -339,7 +339,7 @@ class DailyReportRepositoryImpl(
   }
 
   override suspend fun getVisit(id: String, forceRefresh: Boolean): Result<Visit?> {
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Querying visit with id: $id")
 
@@ -588,7 +588,7 @@ class DailyReportRepositoryImpl(
   }
 
   override suspend fun lockReport(reportId: String): Result<Boolean> {
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Locking report:$reportId")
 
@@ -611,7 +611,7 @@ class DailyReportRepositoryImpl(
   }
 
   override suspend fun deleteVisit(visitId: String): Result<Boolean> {
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Deleting visit:$visitId")
 
