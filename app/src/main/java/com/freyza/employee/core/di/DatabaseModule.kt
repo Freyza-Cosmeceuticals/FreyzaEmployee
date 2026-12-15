@@ -25,6 +25,7 @@ val databaseModule = module {
   single { get<FreyzaDatabase>().userDao() }
   single { get<FreyzaDatabase>().travelPlanDao() }
   single { get<FreyzaDatabase>().poiDao() }
+  single { get<FreyzaDatabase>().expenseDao() }
 
   singleOf(::SyncManager)
 }

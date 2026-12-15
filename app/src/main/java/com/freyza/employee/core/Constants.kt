@@ -23,4 +23,5 @@ object Constants {
   const val TTL_EMPLOYEES_MS: Long = 12 * 3600 * 1000L   // 12 hours
   const val TTL_TRAVEL_PLAN_MS: Long = 24 * 3600 * 1000L // 24 hours
   const val TTL_POIS_MS: Long = 8 * 3600 * 1000L        // 8 hours
+  const val TTL_EXPENSES_MS: Long = 12 * 3600 * 1000L    // 12 hours
 }
