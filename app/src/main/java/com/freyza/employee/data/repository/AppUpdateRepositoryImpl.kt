@@ -115,6 +115,7 @@ class AppUpdateRepositoryImpl(
           setData("serverBuildNumber", versionData.buildNumber)
           setData("hasUpdate", hasUpdate)
           setData("isMandatory", versionData.isMandatory)
+          setData("downloadUrlLegacy", versionData.downloadUrl)
         })
 
         if (!hasUpdate) {

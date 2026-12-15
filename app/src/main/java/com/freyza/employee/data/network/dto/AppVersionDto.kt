@@ -17,6 +17,7 @@ data class AppVersionDataDto(
   val buildNumber: Long,
   val releaseNotes: String? = null,
   val isMandatory: Boolean = false,
+  val downloadUrl: String? = null,
   val fileSizeMb: Double? = null
 )
 
