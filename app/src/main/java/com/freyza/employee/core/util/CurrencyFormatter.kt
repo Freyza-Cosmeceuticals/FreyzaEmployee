@@ -105,6 +105,7 @@ object CurrencyFormatter {
 /**
  * Extensions for easy conversion and formatting.
  */
+fun Money.toDouble(): Double = this.amount.toDouble()
 fun Money?.toCurrencyString(): String = this?.format() ?: "-"
 fun Double?.toMoney(): Money = Money.fromDouble(this)
 fun String?.toMoney(): Money = Money.fromString(this)

@@ -13,7 +13,7 @@ interface ExpenseRepository {
     forceRefresh: Boolean = false,
   ): Result<List<ExpenseReportSummary>>
 
-  suspend fun getExpenseReport(month: LocalDate? = null): Result<ExpenseReportSummary>
+  suspend fun getExpenseReport(month: LocalDate? = null, forceRefresh: Boolean = false): Result<ExpenseReportSummary>
 
   suspend fun submitExpenseReport(
     month: String? = null,

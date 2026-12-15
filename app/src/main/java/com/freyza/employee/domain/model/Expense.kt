@@ -42,6 +42,12 @@ data class OtherExpenseItem(
   val amount: Money,
 )
 
+fun defaultOtherExpenseItem() = OtherExpenseItem(
+  serialNumber = 1,
+  description = "MOBILE AND INTERNET CHARGES",
+  amount = "500.0".toMoney()
+)
+
 data class SubmitExpenseRequest(
   val other: List<OtherExpenseItem>,
   val verified: Boolean,

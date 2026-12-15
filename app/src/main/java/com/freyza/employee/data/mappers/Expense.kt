@@ -1,6 +1,6 @@
 package com.freyza.employee.data.mappers
 
-import com.freyza.employee.core.util.toCurrencyString
+import com.freyza.employee.core.util.toDouble
 import com.freyza.employee.core.util.toMoney
 import com.freyza.employee.data.local.entities.ExpenseDayRecordEntity
 import com.freyza.employee.data.local.entities.ExpenseEntity
@@ -58,7 +58,7 @@ fun OtherExpenseItemDto.toDomain() = OtherExpenseItem(
 fun OtherExpenseItem.toDto() = OtherExpenseItemDto(
   serialNumber = serialNumber,
   description = description,
-  amount = amount.toCurrencyString().toDouble()
+  amount = amount.toDouble()
 )
 
 fun SubmitExpenseRequest.toDto() = SubmitExpenseRequestDto(
