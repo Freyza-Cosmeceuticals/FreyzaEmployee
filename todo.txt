@@ -49,3 +49,4 @@ x 2026-10-11 2026-09-06 break update check into fast latest version and then sig
 x 2026-10-12 2026-10-12 Offline sync using Room. Make layered data source with UI -> InMemory -> Room -> Remote @ux @feature
 (A) 2026-09-07 prevent update check on login screen ??? Or allow without token
 x 2026-10-12 2026-09-07 fix snackbar positioning (semi done)
+x 2026-10-14 2026-10-14 list expenses in app

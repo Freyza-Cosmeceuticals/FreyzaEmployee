@@ -7,16 +7,17 @@ import com.freyza.employee.core.util.Logger
 import com.freyza.employee.core.util.ServerTime
 import com.freyza.employee.core.util.SnackbarManager
 import com.freyza.employee.data.local.dao.AppMetaDao
+import com.freyza.employee.data.local.dao.ExpenseDao
 import com.freyza.employee.data.local.dao.LocationDao
 import com.freyza.employee.data.local.dao.PoiDao
 import com.freyza.employee.data.local.dao.RouteDao
 import com.freyza.employee.data.local.dao.SyncStateDao
 import com.freyza.employee.data.local.dao.TravelPlanDao
 import com.freyza.employee.data.local.dao.UserDao
-import com.freyza.employee.data.local.entities.AppMetaEntity
 import com.freyza.employee.data.local.entities.SyncStateEntity
 import com.freyza.employee.data.local.entities.SyncStatus
 import com.freyza.employee.domain.repository.DailyReportRepository
+import com.freyza.employee.domain.repository.ExpenseRepository
 import com.freyza.employee.domain.repository.LocationRepository
 import com.freyza.employee.domain.repository.RouteRepository
 import com.freyza.employee.domain.repository.TravelPlanRepository
@@ -39,6 +40,7 @@ class SyncManager(
   private val userRepository: UserRepository,
   private val travelPlanRepository: TravelPlanRepository,
   private val dailyReportRepository: DailyReportRepository,
+  private val expenseRepository: ExpenseRepository,
   private val sessionManager: SessionManager,
   private val serverTime: ServerTime,
   private val syncStateDao: SyncStateDao,
@@ -48,6 +50,7 @@ class SyncManager(
   private val userDao: UserDao,
   private val travelPlanDao: TravelPlanDao,
   private val poiDao: PoiDao,
+  private val expenseDao: ExpenseDao,
   private val snackbarManager: SnackbarManager,
 ) {
 
@@ -58,6 +61,7 @@ class SyncManager(
     const val KEY_ROUTES = "ROUTES"
     const val KEY_EMPLOYEES = "EMPLOYEES"
     const val KEY_TRAVEL_PLAN = "TRAVEL_PLAN"
+    const val KEY_EXPENSES = "EXPENSES"
   }
 
   private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -98,8 +102,9 @@ class SyncManager(
         val isInitialHydration = syncStateDao.getAllSyncStates().isEmpty()
         val showModal = isInitialHydration || (forceRefresh && targets == SyncGroup.ALL)
 
-        // check TTLs for time sync
-        checkAppMetaTTLs(now, forceRefresh)
+        // request time sync
+        Logger.d(TAG, "Syncing server time...")
+        serverTime.syncTime(forceRefresh = forceRefresh)
 
         // query cached entities via repositories to check missing status
         val locationsEmpty =
@@ -120,6 +125,10 @@ class SyncManager(
         val currentReport = (currentReportResult as? Result.Success)?.data
 
         val travelPlanNeverSynced = syncStateDao.getSyncState(KEY_TRAVEL_PLAN) == null
+        val expensesNeverSynced = syncStateDao.getSyncState(KEY_EXPENSES) == null
+
+        val expensesEmpty =
+          (expenseRepository.getAllExpenses(numExpenses = Constants.NUM_RECENT_EXPENSES, employeeId = employeeId, forceRefresh = false) as? Result.Success)?.data?.isEmpty() == true
 
         val locationsStale = SyncStep.LOCATIONS in targets && (isDomainStale(
           KEY_LOCATIONS, now, forceRefresh, Constants.TTL_LOCATIONS_MS
@@ -133,6 +142,9 @@ class SyncManager(
         val travelPlanStale = SyncStep.TRAVEL_PLAN in targets && (isDomainStale(
           KEY_TRAVEL_PLAN, now, forceRefresh, Constants.TTL_TRAVEL_PLAN_MS
         ) || travelPlanNeverSynced)
+        val expensesStale = SyncStep.EXPENSES in targets && (isDomainStale(
+          KEY_EXPENSES, now, forceRefresh, Constants.TTL_EXPENSES_MS
+        ) || expensesEmpty || expensesNeverSynced)
 
         // collect target locations for POI sync (HQ + Today's plan entry route locations)
         val todayEntryResult = currentPlan?.let {
@@ -163,7 +175,7 @@ class SyncManager(
           isDomainStale("POIS_LOC_$locId", now, forceRefresh, Constants.TTL_POIS_MS)
         }
 
-        if (!locationsStale && !routesStale && !employeesStale && !travelPlanStale && !poisStale) {
+        if (!locationsStale && !routesStale && !employeesStale && !travelPlanStale && !poisStale && !expensesStale) {
           Logger.d(TAG, "All local data for targets is fresh in Room. Skipping sync.")
           return@launch
         }
@@ -193,6 +205,13 @@ class SyncManager(
         }
         if (poisStale) {
           tasks.add(SyncStep.POIS to { syncPois(targetPoiLocIds, forceRefresh) })
+        }
+        if (expensesStale) {
+          tasks.add(SyncStep.EXPENSES to {
+            syncDomain(KEY_EXPENSES) {
+              expenseRepository.refreshExpenses(employeeId)
+            }
+          })
         }
 
         val totalTasks = tasks.size
@@ -251,6 +270,7 @@ class SyncManager(
       travelPlanDao.clearAllPlans()
       travelPlanDao.clearAllEntries()
       poiDao.clearAll()
+      expenseDao.clearAll()
       syncStateDao.clearAll()
     }
     performSync(targets = SyncGroup.ALL, forceRefresh = true)
@@ -289,15 +309,6 @@ class SyncManager(
           key = key, lastAttemptAt = now, status = SyncStatus.FAILED, errorMessage = result.message
         )
       )
-    }
-  }
-
-  private suspend fun checkAppMetaTTLs(now: Long, forceRefresh: Boolean) {
-    val meta = appMetaDao.getAppMeta() ?: AppMetaEntity()
-
-    if (forceRefresh || (now - meta.lastTimeSyncAt) > Constants.TTL_TIME_SYNC_MS) {
-      Logger.d(TAG, "Syncing server time...")
-      serverTime.syncTime(forceRefresh = forceRefresh)
     }
   }
 

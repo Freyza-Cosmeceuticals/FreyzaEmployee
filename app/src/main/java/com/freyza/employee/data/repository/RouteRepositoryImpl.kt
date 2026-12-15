@@ -13,6 +13,7 @@ import com.freyza.employee.domain.model.Route
 import com.freyza.employee.domain.model.RouteWithLocation
 import com.freyza.employee.domain.model.toRoute
 import com.freyza.employee.domain.repository.RouteRepository
+import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.rpc
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 
 class RouteRepositoryImpl(
   private val postgrest: Postgrest,
+  private val auth: Auth,
   private val routeDao: RouteDao,
   private val locationDao: LocationDao,
 ) : RouteRepository {
@@ -32,7 +34,6 @@ class RouteRepositoryImpl(
   }
 
   override fun clearCache() {
-    throw NotImplementedError()
   }
 
   override fun observeAllRoutesWithLocation(): Flow<List<RouteWithLocation>> {
@@ -72,7 +73,7 @@ class RouteRepositoryImpl(
   }
 
   override suspend fun getOrCreateRoute(srcLocId: String, destLocId: String): Result<Route> {
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         Logger.d(TAG, "Calling RPC get_or_create_route for $srcLocId -> $destLocId")
 
@@ -90,7 +91,7 @@ class RouteRepositoryImpl(
   }
 
   override suspend fun refreshRoutes(): Result<Unit> {
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         val routesDto = postgrest.from("route").select(
           Columns.raw(

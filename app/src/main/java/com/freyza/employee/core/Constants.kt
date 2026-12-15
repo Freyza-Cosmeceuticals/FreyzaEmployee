@@ -8,6 +8,7 @@ object Constants {
 
   const val NUM_RECENT_DAILY_REPORTS = 5
   const val NUM_VISITS_DAILY_REPORT_CARD = 3
+  const val NUM_RECENT_EXPENSES = 5
 
   const val MAX_VISIT_PRODUCT_QUANTITY = 2000
   const val MAX_PRODUCT_ENTRIES = 20
@@ -22,4 +23,5 @@ object Constants {
   const val TTL_EMPLOYEES_MS: Long = 12 * 3600 * 1000L   // 12 hours
   const val TTL_TRAVEL_PLAN_MS: Long = 24 * 3600 * 1000L // 24 hours
   const val TTL_POIS_MS: Long = 8 * 3600 * 1000L        // 8 hours
+  const val TTL_EXPENSES_MS: Long = 12 * 3600 * 1000L    // 12 hours
 }

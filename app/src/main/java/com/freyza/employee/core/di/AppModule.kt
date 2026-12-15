@@ -12,7 +12,7 @@ import com.freyza.employee.core.util.ServerTime
 import com.freyza.employee.core.util.SharedPreferencesHelper
 import com.freyza.employee.core.util.SnackbarManager
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.android.Android
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
@@ -33,7 +33,9 @@ val appModule = module {
 
   single<HttpClient> {
     val networkMonitor = get<NetworkMonitor>()
-    HttpClient(Android) {
+    HttpClient(OkHttp) {
+      expectSuccess = false
+
       install(HttpTimeout) {
         requestTimeoutMillis = 15_000L
         connectTimeoutMillis = 10_000L
@@ -47,10 +49,17 @@ val appModule = module {
           ignoreUnknownKeys = true
           prettyPrint = true
           isLenient = false
+          encodeDefaults = true
         })
       }
       install(Logging) {
         level = LogLevel.INFO
+      }
+
+      engine {
+        config {
+          retryOnConnectionFailure(true)
+        }
       }
     }
   }

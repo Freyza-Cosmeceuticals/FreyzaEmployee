@@ -120,7 +120,7 @@ class TravelPlanRepositoryImpl(
       DateFormatter.FormattingType.MACHINE
     )
 
-    return safeApiCall(TAG) {
+    return safeApiCall(TAG, auth) { _ ->
       withContext(Dispatchers.IO) {
         val travelPlanDto = postgrest.from("travelPlan").select {
           filter {

@@ -34,11 +34,17 @@ sealed class NavRoutes {
     object DailyReports : Authenticated()
 
     @Serializable
+    object Expenses : Authenticated()
+
+    @Serializable
     object Profile : Authenticated()
 
     // popup screens
     @Serializable
     data class ReportDetail(val reportId: String) : Authenticated()
+
+    @Serializable
+    data class ExpenseDetail(val expenseMonth: String) : Authenticated()
 
     @Serializable
     data class VisitDetail(val visitId: String) : Authenticated()
@@ -70,6 +76,12 @@ sealed class BottomNavItem(val route: NavRoutes, val icon: Int?, val label: Stri
     NavRoutes.Authenticated.DailyReports,
     icon = R.drawable.empty_dashboard_24px,
     label = "Reports",
+  )
+
+  object Expenses : BottomNavItem(
+    NavRoutes.Authenticated.Expenses,
+    icon = R.drawable.payments_24px,
+    label = "Expenses",
   )
 
   object Profile : BottomNavItem(

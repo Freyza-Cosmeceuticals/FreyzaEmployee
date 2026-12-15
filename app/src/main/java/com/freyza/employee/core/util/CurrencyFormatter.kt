@@ -65,7 +65,9 @@ value class Money(val amount: BigDecimal) : Comparable<Money> {
     fun fromString(value: String?): Money {
       if (value.isNullOrBlank()) return ZERO
       return try {
-        Money(BigDecimal(value).setScale(2, DEFAULT_ROUNDING))
+        val sanitized = value.replace(Regex("[^\\d.-]"), "")
+        if (sanitized.isBlank() || sanitized == "-" || sanitized == "." || sanitized == "-.") return ZERO
+        Money(BigDecimal(sanitized).setScale(2, DEFAULT_ROUNDING))
       } catch (_: NumberFormatException) {
         ZERO
       }
@@ -103,6 +105,7 @@ object CurrencyFormatter {
 /**
  * Extensions for easy conversion and formatting.
  */
+fun Money.toDouble(): Double = this.amount.toDouble()
 fun Money?.toCurrencyString(): String = this?.format() ?: "-"
 fun Double?.toMoney(): Money = Money.fromDouble(this)
 fun String?.toMoney(): Money = Money.fromString(this)
