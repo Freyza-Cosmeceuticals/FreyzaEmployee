@@ -7,6 +7,7 @@ import com.freyza.employee.core.Result
 import com.freyza.employee.core.UIState
 import com.freyza.employee.core.state.SessionManager
 import com.freyza.employee.core.sync.SyncManager
+import com.freyza.employee.core.sync.SyncStep
 import com.freyza.employee.core.util.Logger
 import com.freyza.employee.core.util.ServerTime
 import com.freyza.employee.core.util.SnackbarManager
@@ -53,6 +54,9 @@ class ExpenseViewModel(
 
     val employeeId = sessionManager.currentEmployee.value?.id
     if (employeeId != null) {
+      if (forceRefresh) {
+        syncManager.performSync(targets = setOf(SyncStep.EXPENSES), forceRefresh = true)
+      }
       loadAllExpenses(employeeId, forceRefresh)
     }
   }

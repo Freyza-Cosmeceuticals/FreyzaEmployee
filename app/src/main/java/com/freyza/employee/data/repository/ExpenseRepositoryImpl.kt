@@ -5,9 +5,12 @@ import com.freyza.employee.core.Result
 import com.freyza.employee.core.network.ApiErrorResponse
 import com.freyza.employee.core.network.ApiException
 import com.freyza.employee.core.network.safeApiCall
+import com.freyza.employee.core.state.SessionManager
 import com.freyza.employee.core.util.Logger
+import com.freyza.employee.data.local.dao.ExpenseDao
 import com.freyza.employee.data.mappers.toDomain
 import com.freyza.employee.data.mappers.toDto
+import com.freyza.employee.data.mappers.toEntities
 import com.freyza.employee.data.network.dto.ExpenseReportSummaryDto
 import com.freyza.employee.domain.model.ExpenseReportSummary
 import com.freyza.employee.domain.model.SubmitExpenseRequest
@@ -41,6 +44,8 @@ class ExpenseRepositoryImpl(
   private val httpClient: HttpClient,
   private val appConfig: AppConfig,
   private val auth: Auth,
+  private val expenseDao: ExpenseDao,
+  private val sessionManager: SessionManager,
 ) : ExpenseRepository {
 
   companion object {
@@ -52,12 +57,31 @@ class ExpenseRepositoryImpl(
     employeeId: String,
     forceRefresh: Boolean,
   ): Result<List<ExpenseReportSummary>> {
+    val cached = expenseDao.getExpenses(employeeId)
+    if (cached.isNotEmpty() && !forceRefresh) {
+      Logger.d(TAG, "Cache hit for all expenses: ${cached.size} records")
+      return Result.Success(cached.map { it.toDomain() })
+    }
+
+    val refreshResult = refreshExpenses(employeeId, numExpenses)
+    if (refreshResult is Result.Error && cached.isNotEmpty()) {
+      Logger.w(TAG, "Network refresh failed, falling back to cached expenses")
+      return Result.Success(cached.map { it.toDomain() })
+    }
+
+    val fresh = expenseDao.getExpenses(employeeId)
+    return Result.Success(fresh.map { it.toDomain() })
+  }
+
+  override suspend fun refreshExpenses(
+    employeeId: String,
+    numExpenses: Int,
+  ): Result<Unit> {
     return safeApiCall(TAG, auth) { token ->
       withContext(Dispatchers.IO) {
         val response = httpClient.get("${appConfig.apiUrl}/api/expense/summary") {
           header(HttpHeaders.Authorization, "Bearer $token")
           contentType(ContentType.Application.Json)
-
 //          parameter("months", listOf("").joinToString(","))
           parameter("limit", numExpenses)
           parameter("employeeId", employeeId)
@@ -66,9 +90,12 @@ class ExpenseRepositoryImpl(
         if (response.status.isSuccess()) {
           val expenseResponse = response.body<ExpenseSummaryResponse>()
           if (expenseResponse.success) {
-            val expenses = expenseResponse.data.map { it.toDomain() }
-            // upsert db
-            expenses
+            val dtos = expenseResponse.data
+            val triples = dtos.map { dto ->
+              val domain = dto.toDomain()
+              domain.toEntities(employeeId)
+            }
+            expenseDao.replaceAllExpenses(employeeId, triples)
           } else {
             throw Exception("Unable to fetch expenses")
           }
@@ -86,6 +113,17 @@ class ExpenseRepositoryImpl(
   }
 
   override suspend fun getExpenseReport(month: LocalDate?): Result<ExpenseReportSummary> {
+    val employee = sessionManager.currentEmployee.value
+    val employeeId = employee?.id
+
+    if (employeeId != null && month != null) {
+      val cached = expenseDao.getExpenseByMonth(employeeId, month)
+      if (cached != null && cached.dailyRecords.isNotEmpty()) {
+        Logger.d(TAG, "Cache hit for expense report month: $month")
+        return Result.Success(cached.toDomain())
+      }
+    }
+
     return safeApiCall(TAG, auth) { token ->
       withContext(Dispatchers.IO) {
         val response = httpClient.get("${appConfig.apiUrl}/api/expense") {
@@ -98,7 +136,13 @@ class ExpenseRepositoryImpl(
         }
 
         if (response.status.isSuccess()) {
-          response.body<ExpenseReportSummaryDto>().toDomain()
+          val dto = response.body<ExpenseReportSummaryDto>()
+          val domain = dto.toDomain()
+          if (employeeId != null) {
+            val (expenseEntity, recordEntities, itemEntities) = domain.toEntities(employeeId)
+            expenseDao.insertExpenseWithDetails(expenseEntity, recordEntities, itemEntities)
+          }
+          domain
         } else {
           throw Exception("Unable to fetch expense report: ${response.status.description}")
         }

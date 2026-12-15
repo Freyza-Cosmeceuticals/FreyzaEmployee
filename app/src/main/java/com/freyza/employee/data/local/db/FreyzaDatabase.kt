@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.freyza.employee.data.local.dao.AppMetaDao
+import com.freyza.employee.data.local.dao.ExpenseDao
 import com.freyza.employee.data.local.dao.LocationDao
 import com.freyza.employee.data.local.dao.PoiDao
 import com.freyza.employee.data.local.dao.RouteDao
@@ -11,7 +12,10 @@ import com.freyza.employee.data.local.dao.SyncStateDao
 import com.freyza.employee.data.local.dao.TravelPlanDao
 import com.freyza.employee.data.local.dao.UserDao
 import com.freyza.employee.data.local.entities.AppMetaEntity
+import com.freyza.employee.data.local.entities.ExpenseDayRecordEntity
+import com.freyza.employee.data.local.entities.ExpenseEntity
 import com.freyza.employee.data.local.entities.LocationEntity
+import com.freyza.employee.data.local.entities.OtherExpenseItemEntity
 import com.freyza.employee.data.local.entities.PoiEntity
 import com.freyza.employee.data.local.entities.RouteEntity
 import com.freyza.employee.data.local.entities.SyncStateEntity
@@ -29,8 +33,11 @@ import com.freyza.employee.data.local.entities.UserEntity
     TravelPlanEntity::class,
     TravelPlanEntryEntity::class,
     PoiEntity::class,
+    ExpenseEntity::class,
+    ExpenseDayRecordEntity::class,
+    OtherExpenseItemEntity::class,
   ],
-  version = 2,
+  version = 3,
   exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -42,4 +49,5 @@ abstract class FreyzaDatabase : RoomDatabase() {
   abstract fun userDao(): UserDao
   abstract fun travelPlanDao(): TravelPlanDao
   abstract fun poiDao(): PoiDao
+  abstract fun expenseDao(): ExpenseDao
 }

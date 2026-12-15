@@ -7,6 +7,7 @@ enum class SyncStep(val title: String) {
   EMPLOYEES("Syncing Employees"),
   TRAVEL_PLAN("Syncing Travel Plan"),
   POIS("Syncing Points of Interest"),
+  EXPENSES("Syncing Expenses"),
   COMPLETED("Sync Completed")
 }
 
@@ -16,18 +17,20 @@ object SyncGroup {
     SyncStep.ROUTES,
     SyncStep.EMPLOYEES,
     SyncStep.TRAVEL_PLAN,
-    SyncStep.POIS
+    SyncStep.POIS,
+    SyncStep.EXPENSES,
   )
 
   val MASTER_DATA: Set<SyncStep> = setOf(
     SyncStep.LOCATIONS,
     SyncStep.ROUTES,
-    SyncStep.EMPLOYEES
+    SyncStep.EMPLOYEES,
   )
 
   val TRANSACTIONAL: Set<SyncStep> = setOf(
     SyncStep.TRAVEL_PLAN,
-    SyncStep.POIS
+    SyncStep.POIS,
+    SyncStep.EXPENSES,
   )
 }
 
