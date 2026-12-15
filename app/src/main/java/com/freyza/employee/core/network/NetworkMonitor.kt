@@ -163,13 +163,13 @@ fun Throwable.isConnectivityOrDnsException(): Boolean {
 
     val msg = current.message
     if (msg != null && (
-        msg.contains("unable to resolve host", ignoreCase = true) ||
-        msg.contains("unknownhost", ignoreCase = true) ||
-        msg.contains("failed to connect", ignoreCase = true) ||
-        msg.contains("connecttimeout", ignoreCase = true) ||
-        msg.contains("EAI_NODATA", ignoreCase = true) ||
-        msg.contains("No address associated with hostname", ignoreCase = true)
-      )
+              msg.contains("unable to resolve host", ignoreCase = true) ||
+                      msg.contains("unknownhost", ignoreCase = true) ||
+                      msg.contains("failed to connect", ignoreCase = true) ||
+                      msg.contains("connecttimeout", ignoreCase = true) ||
+                      msg.contains("EAI_NODATA", ignoreCase = true) ||
+                      msg.contains("No address associated with hostname", ignoreCase = true)
+              )
     ) {
       return true
     }
@@ -198,7 +198,8 @@ suspend fun <T> safeApiCall(
   apiCall: suspend (token: String) -> T,
 ): Result<T> {
   return safeApiCallInternal(tag) {
-    val token = auth.getAccessToken() ?: throw IllegalStateException("No authentication token found")
+    val token =
+      auth.getAccessToken() ?: throw IllegalStateException("No authentication token found")
     apiCall(token)
   }
 }
@@ -216,15 +217,15 @@ private suspend fun <T> safeApiCallInternal(
     monitor?.reportSuccess()
 
     Result.Success(result)
-  } catch (e: ApiException) {
-    span?.status = SpanStatus.INTERNAL_ERROR
-    Logger.w(tag, "ApiException: ${e.statusCode} - ${e.message}")
-    Result.Error(message = e.message ?: "Request failed", errorBody = e.errorBody)
   } catch (e: CancellationException) {
     span?.status = SpanStatus.CANCELLED
     Logger.d(tag, "Coroutine was cancelled.")
     // MUST rethrow so Kotlin can safely destroy the coroutine
     throw e
+  } catch (e: ApiException) {
+    span?.status = SpanStatus.INTERNAL_ERROR
+    Logger.w(tag, "ApiException: ${e.statusCode} - ${e.message}")
+    Result.Error(message = e.message ?: "Request failed", errorBody = e.errorBody)
   } catch (e: Exception) {
     if (e is OfflineException || e.isConnectivityOrDnsException()) {
       span?.status = SpanStatus.UNAVAILABLE
