@@ -140,7 +140,7 @@ class HomeViewModel(
 
   private fun observeCurrentEmployee() {
     viewModelScope.launch {
-      sessionManager.currentEmployee.filterNotNull().collect { _ ->
+      currentUser.filterNotNull().collect { _ ->
         if (_uiState.value.currentDailyReport == null && !uiState.value.isLoading) {
           refresh()
         }

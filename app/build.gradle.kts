@@ -219,7 +219,8 @@ dependencies {
   implementation(libs.auth.kt)
   implementation(libs.postgrest.kt)
 
-  implementation(libs.ktor.client.android)
+  //implementation(libs.ktor.client.android)
+  implementation(libs.ktor.client.okhttp)
   implementation(libs.ktor.client.content.negotiation)
   implementation(libs.ktor.serialization.kotlinx.json)
   implementation(libs.ktor.client.logging)
