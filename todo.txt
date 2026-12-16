@@ -50,3 +50,6 @@ x 2026-10-12 2026-10-12 Offline sync using Room. Make layered data source with U
 (A) 2026-09-07 prevent update check on login screen ??? Or allow without token
 x 2026-10-12 2026-09-07 fix snackbar positioning (semi done)
 x 2026-10-14 2026-10-14 list expenses in app
+x 2026-12-16 2026-12-15 retying doesn't retry a failed update pri:A status:done
+x 2026-12-16 2026-12-15 make sure to not write last update check if mandatory update was not successful pri:B status:done
+x 2026-12-16 2026-12-15 make no update check on login screen pri:B status:done

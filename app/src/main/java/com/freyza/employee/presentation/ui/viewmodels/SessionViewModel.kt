@@ -28,6 +28,12 @@ class SessionViewModel(
   val authState: StateFlow<AuthState> = authRepository.authState
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AuthState.Loading)
 
+  init {
+    viewModelScope.launch {
+      serverTime.initialize()
+    }
+  }
+
   fun checkAuth() {
     Sentry.addBreadcrumb(Breadcrumb().apply {
       category = "ui.action"

@@ -43,11 +43,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -128,47 +126,45 @@ class DailyReportRepositoryImpl(
       val thisDate = DateFormatter.format(today, DateFormatter.FormattingType.MACHINE)
       val selectQuery = if (withVisits) SELECT_WITH_VISITS else SELECT_ALL
 
-      withContext(Dispatchers.IO) {
-        Logger.d(
-          TAG,
-          "Querying dailyReport for current employee and date: $thisDate, withVisits=${withVisits}"
-        )
+      Logger.d(
+        TAG,
+        "Querying dailyReport for current employee and date: $thisDate, withVisits=${withVisits}"
+      )
 
-        val dailyReportDto = postgrest.from(TABLE_DAILY_REPORT).select(
-          columns = Columns.raw(selectQuery)
-        ) {
-          filter {
-            DailyReportDto::employeeId eq employeeId
-            DailyReportDto::date eq thisDate
-          }
-        }.decodeSingleOrNull<DailyReportDto>()
-
-        val dailyReport = dailyReportDto?.toDomain()
-        if (dailyReport != null) {
-          // Evict any stale report entries for today with a different ID
-          reportCache.values.filter { it.date == today && it.employeeId == employeeId && it.id != dailyReport.id }
-            .forEach { old ->
-              reportCache.remove(old.id)
-              visitCountsCache.remove(old.id)
-              reportsWithVisitsLoaded.remove(old.id)
-            }
-
-          reportCache[dailyReport.id] = dailyReport
-          visitCountsCache[dailyReport.id] = dailyReport.computedVisitCounts
-          if (withVisits) {
-            reportsWithVisitsLoaded.add(dailyReport.id)
-          }
-        } else {
-          // If server returned null (e.g., report was deleted on backend), evict stale today reports
-          reportCache.values.filter { it.date == today && it.employeeId == employeeId }
-            .forEach { old ->
-              reportCache.remove(old.id)
-              visitCountsCache.remove(old.id)
-              reportsWithVisitsLoaded.remove(old.id)
-            }
+      val dailyReportDto = postgrest.from(TABLE_DAILY_REPORT).select(
+        columns = Columns.raw(selectQuery)
+      ) {
+        filter {
+          DailyReportDto::employeeId eq employeeId
+          DailyReportDto::date eq thisDate
         }
-        dailyReport
+      }.decodeSingleOrNull<DailyReportDto>()
+
+      val dailyReport = dailyReportDto?.toDomain()
+      if (dailyReport != null) {
+        // Evict any stale report entries for today with a different ID
+        reportCache.values.filter { it.date == today && it.employeeId == employeeId && it.id != dailyReport.id }
+          .forEach { old ->
+            reportCache.remove(old.id)
+            visitCountsCache.remove(old.id)
+            reportsWithVisitsLoaded.remove(old.id)
+          }
+
+        reportCache[dailyReport.id] = dailyReport
+        visitCountsCache[dailyReport.id] = dailyReport.computedVisitCounts
+        if (withVisits) {
+          reportsWithVisitsLoaded.add(dailyReport.id)
+        }
+      } else {
+        // If server returned null (e.g., report was deleted on backend), evict stale today reports
+        reportCache.values.filter { it.date == today && it.employeeId == employeeId }
+          .forEach { old ->
+            reportCache.remove(old.id)
+            visitCountsCache.remove(old.id)
+            reportsWithVisitsLoaded.remove(old.id)
+          }
       }
+      dailyReport
     }
   }
 
@@ -195,81 +191,79 @@ class DailyReportRepositoryImpl(
     val selectQuery = if (withVisits) SELECT_WITH_VISITS else SELECT_ALL
 
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Querying recent daily reports withVisits=${withVisits}")
+      Logger.d(TAG, "Querying recent daily reports withVisits=${withVisits}")
 
-        val reportsDto = postgrest.from(TABLE_DAILY_REPORT).select(
-          columns = Columns.raw(selectQuery)
-        ) {
-          filter {
-            DailyReportDto::employeeId eq employeeId
-          }
-          order(DailyReportDto::date.name, Order.DESCENDING)
-          limit(numDailyReports.toLong())
-        }.decodeList<DailyReportDto>()
-
-        // Fetch lightweight visit summaries if full visits were not requested
-        if (!withVisits) {
-          val workReportIds = reportsDto.filter { it.dayType == DayType.WORK }.map { it.id }
-
-          if (workReportIds.isNotEmpty()) {
-            val visitSummaryResult = postgrest.from(TABLE_VISIT).select(
-              columns = Columns.raw("reportId, visitType")
-            ) {
-              filter {
-                isIn("reportId", workReportIds)
-              }
-            }.decodeList<VisitSummaryDto>()
-
-            val countsByReportId =
-              visitSummaryResult.groupBy { it.reportId }.mapValues { (_, visitList) ->
-                VisitTypeCounts(
-                  doctorCount = visitList.count { it.visitType == VisitType.DOCTOR },
-                  chemistCount = visitList.count { it.visitType == VisitType.CHEMIST },
-                  stockistCount = visitList.count { it.visitType == VisitType.STOCKIST },
-                )
-              }
-            countsByReportId.forEach { (reportId, counts) ->
-              visitCountsCache[reportId] = counts
-            }
-          }
+      val reportsDto = postgrest.from(TABLE_DAILY_REPORT).select(
+        columns = Columns.raw(selectQuery)
+      ) {
+        filter {
+          DailyReportDto::employeeId eq employeeId
         }
+        order(DailyReportDto::date.name, Order.DESCENDING)
+        limit(numDailyReports.toLong())
+      }.decodeList<DailyReportDto>()
 
-        val reports = reportsDto.map { dto ->
-          val cachedCounts = visitCountsCache[dto.id]
-          val domainReport = dto.toDomain(visitTypeCounts = cachedCounts)
-          if (domainReport.visits.isNotEmpty()) {
-            visitCountsCache[domainReport.id] = domainReport.computedVisitCounts
-          }
-          domainReport
-        }
-        // Evict any cached reports for this employee that no longer exist in the server response
-        val fetchedIds = reportsDto.map { it.id }.toSet()
-        reportCache.values.filter { it.employeeId == employeeId && !fetchedIds.contains(it.id) }
-          .forEach { stale ->
-            reportCache.remove(stale.id)
-            visitCountsCache.remove(stale.id)
-            reportsWithVisitsLoaded.remove(stale.id)
-          }
+      // Fetch lightweight visit summaries if full visits were not requested
+      if (!withVisits) {
+        val workReportIds = reportsDto.filter { it.dayType == DayType.WORK }.map { it.id }
 
-        reports.forEach { report ->
-          val existingReport = reportCache[report.id]
-          val finalReport =
-            if (!withVisits && existingReport != null && existingReport.visits.isNotEmpty()) {
-              report.copy(visits = existingReport.visits)
-            } else {
-              report
-            }
-          reportCache[finalReport.id] = finalReport
-          if (withVisits || (existingReport != null && reportsWithVisitsLoaded.contains(
-              existingReport.id
-            ))
+        if (workReportIds.isNotEmpty()) {
+          val visitSummaryResult = postgrest.from(TABLE_VISIT).select(
+            columns = Columns.raw("reportId, visitType")
           ) {
-            reportsWithVisitsLoaded.add(finalReport.id)
+            filter {
+              isIn("reportId", workReportIds)
+            }
+          }.decodeList<VisitSummaryDto>()
+
+          val countsByReportId =
+            visitSummaryResult.groupBy { it.reportId }.mapValues { (_, visitList) ->
+              VisitTypeCounts(
+                doctorCount = visitList.count { it.visitType == VisitType.DOCTOR },
+                chemistCount = visitList.count { it.visitType == VisitType.CHEMIST },
+                stockistCount = visitList.count { it.visitType == VisitType.STOCKIST },
+              )
+            }
+          countsByReportId.forEach { (reportId, counts) ->
+            visitCountsCache[reportId] = counts
           }
         }
-        reports
       }
+
+      val reports = reportsDto.map { dto ->
+        val cachedCounts = visitCountsCache[dto.id]
+        val domainReport = dto.toDomain(visitTypeCounts = cachedCounts)
+        if (domainReport.visits.isNotEmpty()) {
+          visitCountsCache[domainReport.id] = domainReport.computedVisitCounts
+        }
+        domainReport
+      }
+      // Evict any cached reports for this employee that no longer exist in the server response
+      val fetchedIds = reportsDto.map { it.id }.toSet()
+      reportCache.values.filter { it.employeeId == employeeId && !fetchedIds.contains(it.id) }
+        .forEach { stale ->
+          reportCache.remove(stale.id)
+          visitCountsCache.remove(stale.id)
+          reportsWithVisitsLoaded.remove(stale.id)
+        }
+
+      reports.forEach { report ->
+        val existingReport = reportCache[report.id]
+        val finalReport =
+          if (!withVisits && existingReport != null && existingReport.visits.isNotEmpty()) {
+            report.copy(visits = existingReport.visits)
+          } else {
+            report
+          }
+        reportCache[finalReport.id] = finalReport
+        if (withVisits || (existingReport != null && reportsWithVisitsLoaded.contains(
+            existingReport.id
+          ))
+        ) {
+          reportsWithVisitsLoaded.add(finalReport.id)
+        }
+      }
+      reports
     }
   }
 
@@ -283,18 +277,16 @@ class DailyReportRepositoryImpl(
     }
 
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Querying visits for current employee and dailyReportId: $dailyReportId")
+      Logger.d(TAG, "Querying visits for current employee and dailyReportId: $dailyReportId")
 
-        val visitsDto = postgrest.from(TABLE_VISIT).select {
-          filter {
-            VisitDto::reportId eq dailyReportId
-          }
-          order(VisitDto::createdAt.name, Order.DESCENDING)
-        }.decodeList<VisitDto>()
+      val visitsDto = postgrest.from(TABLE_VISIT).select {
+        filter {
+          VisitDto::reportId eq dailyReportId
+        }
+        order(VisitDto::createdAt.name, Order.DESCENDING)
+      }.decodeList<VisitDto>()
 
-        visitsDto.map { it.toDomain() }
-      }
+      visitsDto.map { it.toDomain() }
     }
   }
 
@@ -314,51 +306,47 @@ class DailyReportRepositoryImpl(
     val selectQuery = if (withVisits) SELECT_WITH_VISITS else SELECT_ALL
 
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Querying dailyReport with id: $id withVisits=$withVisits from network")
+      Logger.d(TAG, "Querying dailyReport with id: $id withVisits=$withVisits from network")
 
-        val dailyReportDto = postgrest.from(TABLE_DAILY_REPORT).select(
-          columns = Columns.raw(selectQuery)
-        ) {
-          filter {
-            DailyReportDto::id eq id
-          }
-        }.decodeSingleOrNull<DailyReportDto>()
-
-        val dailyReport = dailyReportDto?.toDomain(visitTypeCounts = visitCountsCache[id])
-        if (dailyReport != null) {
-          reportCache[id] = dailyReport
-          visitCountsCache[id] = dailyReport.computedVisitCounts
-          if (withVisits) {
-            reportsWithVisitsLoaded.add(dailyReport.id)
-          }
+      val dailyReportDto = postgrest.from(TABLE_DAILY_REPORT).select(
+        columns = Columns.raw(selectQuery)
+      ) {
+        filter {
+          DailyReportDto::id eq id
         }
-        dailyReport
+      }.decodeSingleOrNull<DailyReportDto>()
+
+      val dailyReport = dailyReportDto?.toDomain(visitTypeCounts = visitCountsCache[id])
+      if (dailyReport != null) {
+        reportCache[id] = dailyReport
+        visitCountsCache[id] = dailyReport.computedVisitCounts
+        if (withVisits) {
+          reportsWithVisitsLoaded.add(dailyReport.id)
+        }
       }
+      dailyReport
     }
   }
 
   override suspend fun getVisit(id: String, forceRefresh: Boolean): Result<Visit?> {
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Querying visit with id: $id")
+      Logger.d(TAG, "Querying visit with id: $id")
 
-        val visitDto = postgrest.from(TABLE_VISIT).select {
-          filter {
-            VisitDto::id eq id
-          }
-        }.decodeSingleOrNull<VisitDto>()
-
-        val visit = visitDto?.toDomain()
-        if (visit != null) {
-          val cachedReport = reportCache[visit.reportId]
-          if (cachedReport != null && cachedReport.visits.isNotEmpty()) {
-            val updatedVisits = cachedReport.visits.map { if (it.id == visit.id) visit else it }
-            reportCache[visit.reportId] = cachedReport.copy(visits = updatedVisits)
-          }
+      val visitDto = postgrest.from(TABLE_VISIT).select {
+        filter {
+          VisitDto::id eq id
         }
-        visit
+      }.decodeSingleOrNull<VisitDto>()
+
+      val visit = visitDto?.toDomain()
+      if (visit != null) {
+        val cachedReport = reportCache[visit.reportId]
+        if (cachedReport != null && cachedReport.visits.isNotEmpty()) {
+          val updatedVisits = cachedReport.visits.map { if (it.id == visit.id) visit else it }
+          reportCache[visit.reportId] = cachedReport.copy(visits = updatedVisits)
+        }
       }
+      visit
     }
   }
 
@@ -412,31 +400,29 @@ class DailyReportRepositoryImpl(
     if (payloadIds.isBlank()) return Result.Success(Unit)
 
     return safeApiCall(TAG, auth) { token ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Fetching POIs for locationIds: $payloadIds")
+      Logger.d(TAG, "Fetching POIs for locationIds: $payloadIds")
 
-        val response = httpClient.get("${appConfig.apiUrl}/api/pois") {
-          header(HttpHeaders.Authorization, "Bearer $token")
-          parameter("locationIds", payloadIds)
-        }
+      val response = httpClient.get("${appConfig.apiUrl}/api/pois") {
+        header(HttpHeaders.Authorization, "Bearer $token")
+        parameter("locationIds", payloadIds)
+      }
 
-        if (response.status.isSuccess()) {
-          val poisResponse = response.body<PoisResponse>()
-          if (poisResponse.success) {
-            val pois = poisResponse.data.map { dto -> dto.toDomain() }
-            poiDao.upsertPois(pois.map { it.toEntity() })
-          } else {
-            throw Exception("Unable to fetch POIs")
-          }
+      if (response.status.isSuccess()) {
+        val poisResponse = response.body<PoisResponse>()
+        if (poisResponse.success) {
+          val pois = poisResponse.data.map { dto -> dto.toDomain() }
+          poiDao.upsertPois(pois.map { it.toEntity() })
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw ApiException(response.status.value, error, error.message)
+          throw Exception("Unable to fetch POIs")
         }
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }
@@ -449,33 +435,31 @@ class DailyReportRepositoryImpl(
     }
 
     return safeApiCall(TAG, auth) { token ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Fetching POI with id: $id")
+      Logger.d(TAG, "Fetching POI with id: $id")
 
-        val response = httpClient.get("${appConfig.apiUrl}/api/pois/$id") {
-          header(HttpHeaders.Authorization, "Bearer $token")
-        }
+      val response = httpClient.get("${appConfig.apiUrl}/api/pois/$id") {
+        header(HttpHeaders.Authorization, "Bearer $token")
+      }
 
-        if (response.status.isSuccess()) {
-          val poiResponse = response.body<PoiResponse>()
-          if (poiResponse.success && poiResponse.data != null) {
-            val poi = poiResponse.data.toDomain()
-            poiDao.upsertPois(listOf(poi.toEntity()))
-            poi
-          } else {
-            throw Exception("Unable to fetch POI")
-          }
-        } else if (response.status.value == 404) {
-          null
+      if (response.status.isSuccess()) {
+        val poiResponse = response.body<PoiResponse>()
+        if (poiResponse.success && poiResponse.data != null) {
+          val poi = poiResponse.data.toDomain()
+          poiDao.upsertPois(listOf(poi.toEntity()))
+          poi
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw ApiException(response.status.value, error, error.message)
+          throw Exception("Unable to fetch POI")
         }
+      } else if (response.status.value == 404) {
+        null
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }
@@ -490,41 +474,39 @@ class DailyReportRepositoryImpl(
     return safeApiCall(TAG, auth) { token ->
       val thisDate = DateFormatter.format(today, DateFormatter.FormattingType.MACHINE)
 
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Creating dailyReport via api for date: $thisDate")
+      Logger.d(TAG, "Creating dailyReport via api for date: $thisDate")
 
-        val request = BeginReportRequest(
-          date = thisDate, dayType = dayType, routeId = routeId, travellingWithId = travellingWithId
-        )
+      val request = BeginReportRequest(
+        date = thisDate, dayType = dayType, routeId = routeId, travellingWithId = travellingWithId
+      )
 
-        val response = httpClient.post("${appConfig.apiUrl}/api/reports/begin") {
-          contentType(ContentType.Application.Json)
-          header(HttpHeaders.Authorization, "Bearer $token")
-          setBody(request)
-        }
+      val response = httpClient.post("${appConfig.apiUrl}/api/reports/begin") {
+        contentType(ContentType.Application.Json)
+        header(HttpHeaders.Authorization, "Bearer $token")
+        setBody(request)
+      }
 
-        if (response.status.isSuccess()) {
-          val beginResponse = response.body<BeginReportResponse>()
-          if (beginResponse.success) {
-            Logger.d(TAG, "Daily report created successfully")
-            val report = beginResponse.data.toDomain()
-            reportCache[report.id] = report
-            visitCountsCache[report.id] = report.computedVisitCounts
-            travelPlanRepository.invalidateMetricsCache()
-            report
-          } else {
-            Logger.e(TAG, "Unable to create daily report. ${response.status.description}")
-            throw Exception("Unable to create daily report")
-          }
+      if (response.status.isSuccess()) {
+        val beginResponse = response.body<BeginReportResponse>()
+        if (beginResponse.success) {
+          Logger.d(TAG, "Daily report created successfully")
+          val report = beginResponse.data.toDomain()
+          reportCache[report.id] = report
+          visitCountsCache[report.id] = report.computedVisitCounts
+          travelPlanRepository.invalidateMetricsCache()
+          report
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw ApiException(response.status.value, error, error.message)
+          Logger.e(TAG, "Unable to create daily report. ${response.status.description}")
+          throw Exception("Unable to create daily report")
         }
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }
@@ -538,95 +520,91 @@ class DailyReportRepositoryImpl(
     return safeApiCall(TAG, auth) { token ->
       val thisDate = DateFormatter.format(today, DateFormatter.FormattingType.MACHINE)
 
-      withContext(Dispatchers.IO) {
-        Logger.d(
-          TAG, "Creating visit via API for dailyReportId: $dailyReportId and date: $thisDate"
-        )
+      Logger.d(
+        TAG, "Creating visit via API for dailyReportId: $dailyReportId and date: $thisDate"
+      )
 
-        val response = httpClient.post("${appConfig.apiUrl}/api/visits/create") {
-          contentType(ContentType.Application.Json)
-          header(HttpHeaders.Authorization, "Bearer $token")
-          setBody(visitCreateDto)
-        }
+      val response = httpClient.post("${appConfig.apiUrl}/api/visits/create") {
+        contentType(ContentType.Application.Json)
+        header(HttpHeaders.Authorization, "Bearer $token")
+        setBody(visitCreateDto)
+      }
 
-        if (response.status.isSuccess()) {
-          val createResponse = response.body<VisitCreateResponse>()
-          if (createResponse.success) {
-            val visit = createResponse.data.toDomain()
-            // Invalidate associated report cache and travel plan metrics cache
-            reportCache.remove(dailyReportId)
-            visitCountsCache.remove(dailyReportId)
-            reportsWithVisitsLoaded.remove(dailyReportId)
-            travelPlanRepository.invalidateMetricsCache()
+      if (response.status.isSuccess()) {
+        val createResponse = response.body<VisitCreateResponse>()
+        if (createResponse.success) {
+          val visit = createResponse.data.toDomain()
+          // Invalidate associated report cache and travel plan metrics cache
+          reportCache.remove(dailyReportId)
+          visitCountsCache.remove(dailyReportId)
+          reportsWithVisitsLoaded.remove(dailyReportId)
+          travelPlanRepository.invalidateMetricsCache()
 
-            // refresh POI
-            if (!visitCreateDto.newPoiName.isNullOrBlank()) {
-              val reportResult = getDailyReport(dailyReportId)
-              val report = (reportResult as? Result.Success)?.data
-              val route = report?.routeId?.let { routeDao.getRouteById(it) }
-              val locIds = listOfNotNull(route?.srcLocId, route?.destLocId).filter { it.isNotBlank() }.distinct()
-              if (locIds.isNotEmpty()) {
-                refreshPoisForLocations(locIds)
-              }
+          // refresh POI
+          if (!visitCreateDto.newPoiName.isNullOrBlank()) {
+            val reportResult = getDailyReport(dailyReportId)
+            val report = (reportResult as? Result.Success)?.data
+            val route = report?.routeId?.let { routeDao.getRouteById(it) }
+            val locIds =
+              listOfNotNull(route?.srcLocId, route?.destLocId).filter { it.isNotBlank() }
+                .distinct()
+            if (locIds.isNotEmpty()) {
+              refreshPoisForLocations(locIds)
             }
+          }
 
-            visit
-          } else {
-            throw Exception("Unable to create visit")
-          }
+          visit
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw ApiException(response.status.value, error, error.message)
+          throw Exception("Unable to create visit")
         }
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }
 
   override suspend fun lockReport(reportId: String): Result<Boolean> {
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Locking report:$reportId")
+      Logger.d(TAG, "Locking report:$reportId")
 
-        postgrest.from(TABLE_DAILY_REPORT).update(
-          {
-            DailyReportDto::locked setTo true
-          }) {
-          filter {
-            DailyReportDto::id eq reportId
-          }
+      postgrest.from(TABLE_DAILY_REPORT).update(
+        {
+          DailyReportDto::locked setTo true
+        }) {
+        filter {
+          DailyReportDto::id eq reportId
         }
-
-        reportCache.clear()
-        visitCountsCache.clear()
-        reportsWithVisitsLoaded.clear()
-        travelPlanRepository.invalidateMetricsCache()
-        true
       }
+
+      reportCache.clear()
+      visitCountsCache.clear()
+      reportsWithVisitsLoaded.clear()
+      travelPlanRepository.invalidateMetricsCache()
+      true
     }
   }
 
   override suspend fun deleteVisit(visitId: String): Result<Boolean> {
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Deleting visit:$visitId")
+      Logger.d(TAG, "Deleting visit:$visitId")
 
-        postgrest.from(TABLE_VISIT).delete {
-          filter {
-            VisitDto::id eq visitId
-          }
+      postgrest.from(TABLE_VISIT).delete {
+        filter {
+          VisitDto::id eq visitId
         }
-
-        reportCache.clear()
-        visitCountsCache.clear()
-        reportsWithVisitsLoaded.clear()
-        travelPlanRepository.invalidateMetricsCache()
-        true
       }
+
+      reportCache.clear()
+      visitCountsCache.clear()
+      reportsWithVisitsLoaded.clear()
+      travelPlanRepository.invalidateMetricsCache()
+      true
     }
   }
 
@@ -635,37 +613,35 @@ class DailyReportRepositoryImpl(
     visitUpdateDto: VisitUpdateDto,
   ): Result<Visit> {
     return safeApiCall(TAG, auth) { token ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Updating visit via API visit:$visitId")
+      Logger.d(TAG, "Updating visit via API visit:$visitId")
 
-        val response = httpClient.put("${appConfig.apiUrl}/api/visits/${visitId}") {
-          contentType(ContentType.Application.Json)
-          header(HttpHeaders.Authorization, "Bearer $token")
-          setBody(visitUpdateDto)
-        }
+      val response = httpClient.put("${appConfig.apiUrl}/api/visits/${visitId}") {
+        contentType(ContentType.Application.Json)
+        header(HttpHeaders.Authorization, "Bearer $token")
+        setBody(visitUpdateDto)
+      }
 
-        if (response.status.isSuccess()) {
-          val updateResponse = response.body<VisitCreateResponse>()
-          if (updateResponse.success) {
-            val visit = updateResponse.data.toDomain()
-            // Invalidate associated report cache
-            reportCache.remove(visit.reportId)
-            visitCountsCache.remove(visit.reportId)
-            reportsWithVisitsLoaded.remove(visit.reportId)
-            travelPlanRepository.invalidateMetricsCache()
-            visit
-          } else {
-            throw Exception("Unable to update visit")
-          }
+      if (response.status.isSuccess()) {
+        val updateResponse = response.body<VisitCreateResponse>()
+        if (updateResponse.success) {
+          val visit = updateResponse.data.toDomain()
+          // Invalidate associated report cache
+          reportCache.remove(visit.reportId)
+          visitCountsCache.remove(visit.reportId)
+          reportsWithVisitsLoaded.remove(visit.reportId)
+          travelPlanRepository.invalidateMetricsCache()
+          visit
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw ApiException(response.status.value, error, error.message)
+          throw Exception("Unable to update visit")
         }
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }

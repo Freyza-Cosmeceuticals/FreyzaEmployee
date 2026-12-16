@@ -10,10 +10,8 @@ import com.freyza.employee.domain.model.Location
 import com.freyza.employee.domain.repository.LocationRepository
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 
 class LocationRepositoryImpl(
   private val postgrest: Postgrest,
@@ -57,11 +55,9 @@ class LocationRepositoryImpl(
 
   override suspend fun refreshLocations(): Result<Unit> {
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        val locationDtos = postgrest.from("location").select().decodeList<LocationDto>()
-        val entities = locationDtos.map { it.toDomain().toEntity() }
-        locationDao.upsertLocations(entities)
-      }
+      val locationDtos = postgrest.from("location").select().decodeList<LocationDto>()
+      val entities = locationDtos.map { it.toDomain().toEntity() }
+      locationDao.upsertLocations(entities)
     }
   }
 }

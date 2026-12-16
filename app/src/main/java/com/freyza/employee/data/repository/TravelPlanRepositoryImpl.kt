@@ -27,13 +27,11 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 class TravelPlanRepositoryImpl(
@@ -121,26 +119,24 @@ class TravelPlanRepositoryImpl(
     )
 
     return safeApiCall(TAG, auth) { _ ->
-      withContext(Dispatchers.IO) {
-        val travelPlanDto = postgrest.from("travelPlan").select {
-          filter {
-            TravelPlanDto::employeeId eq employeeId
-            TravelPlanDto::month eq thisMonth
-          }
-        }.decodeSingleOrNull<TravelPlanDto>()
-
-        if (travelPlanDto != null) {
-          val planEntity = travelPlanDto.toDomain().toEntity()
-
-          val entriesDto = postgrest.from("travelPlanEntry").select {
-            filter {
-              TravelPlanEntryDto::tpId eq planEntity.id
-            }
-          }.decodeList<TravelPlanEntryDto>()
-
-          val entryEntities = entriesDto.map { it.toDomain().toEntity() }
-          travelPlanDao.insertPlanWithEntries(planEntity, entryEntities)
+      val travelPlanDto = postgrest.from("travelPlan").select {
+        filter {
+          TravelPlanDto::employeeId eq employeeId
+          TravelPlanDto::month eq thisMonth
         }
+      }.decodeSingleOrNull<TravelPlanDto>()
+
+      if (travelPlanDto != null) {
+        val planEntity = travelPlanDto.toDomain().toEntity()
+
+        val entriesDto = postgrest.from("travelPlanEntry").select {
+          filter {
+            TravelPlanEntryDto::tpId eq planEntity.id
+          }
+        }.decodeList<TravelPlanEntryDto>()
+
+        val entryEntities = entriesDto.map { it.toDomain().toEntity() }
+        travelPlanDao.insertPlanWithEntries(planEntity, entryEntities)
       }
     }
   }
@@ -196,32 +192,30 @@ class TravelPlanRepositoryImpl(
     }
 
     return safeApiCall(TAG, auth) { token ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Fetching metrics for travel plan: $id")
+      Logger.d(TAG, "Fetching metrics for travel plan: $id")
 
-        val response = httpClient.get("${appConfig.apiUrl}/api/plans/$id/metrics") {
-          header(HttpHeaders.Authorization, "Bearer $token")
-        }
+      val response = httpClient.get("${appConfig.apiUrl}/api/plans/$id/metrics") {
+        header(HttpHeaders.Authorization, "Bearer $token")
+      }
 
-        if (response.status.isSuccess()) {
-          val metricsResponse = response.body<TravelPlanMetricsResponse>()
+      if (response.status.isSuccess()) {
+        val metricsResponse = response.body<TravelPlanMetricsResponse>()
 
-          if (metricsResponse.success) {
-            val metrics = metricsResponse.data.toDomain()
-            metricsCache[id] = metrics
-            metrics
-          } else {
-            throw Exception("Failed to fetch metrics")
-          }
+        if (metricsResponse.success) {
+          val metrics = metricsResponse.data.toDomain()
+          metricsCache[id] = metrics
+          metrics
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw ApiException(response.status.value, error, error.message)
+          throw Exception("Failed to fetch metrics")
         }
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }

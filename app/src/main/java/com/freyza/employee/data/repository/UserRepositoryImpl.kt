@@ -3,6 +3,7 @@ package com.freyza.employee.data.repository
 import com.freyza.employee.core.AppConfig
 import com.freyza.employee.core.Result
 import com.freyza.employee.core.network.ApiErrorResponse
+import com.freyza.employee.core.network.ApiException
 import com.freyza.employee.core.network.safeApiCall
 import com.freyza.employee.core.util.Logger
 import com.freyza.employee.data.local.dao.UserDao
@@ -20,19 +21,15 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class EmployeesResponse(
-  @SerialName("success")
-  val success: Boolean,
-  @SerialName("data")
-  val data: List<UserDto>,
+  @SerialName("success") val success: Boolean,
+  @SerialName("data") val data: List<UserDto>,
 )
 
 class UserRepositoryImpl(
@@ -85,28 +82,26 @@ class UserRepositoryImpl(
 
   override suspend fun refreshEmployees(): Result<Unit> {
     return safeApiCall(TAG, auth) { token ->
-      withContext(Dispatchers.IO) {
-        val response = httpClient.get("${appConfig.apiUrl}/api/employees") {
-          header(HttpHeaders.Authorization, "Bearer $token")
-        }
+      val response = httpClient.get("${appConfig.apiUrl}/api/employees") {
+        header(HttpHeaders.Authorization, "Bearer $token")
+      }
 
-        if (response.status.isSuccess()) {
-          val employeesResponse = response.body<EmployeesResponse>()
-          if (employeesResponse.success) {
-            val userEntities = employeesResponse.data.map { it.toDomain().toEntity() }
-            userDao.upsertEmployees(userEntities)
-          } else {
-            throw Exception("Failed to fetch employees")
-          }
+      if (response.status.isSuccess()) {
+        val employeesResponse = response.body<EmployeesResponse>()
+        if (employeesResponse.success) {
+          val userEntities = employeesResponse.data.map { it.toDomain().toEntity() }
+          userDao.upsertEmployees(userEntities)
         } else {
-          val error = try {
-            response.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = response.status.description)
-          }
-          Logger.e(TAG, "API Error: ${response.status} - $error")
-          throw Exception(error.message)
+          throw Exception("Failed to fetch employees")
         }
+      } else {
+        val error = try {
+          response.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = response.status.description)
+        }
+        Logger.e(TAG, "API Error: ${response.status} - $error")
+        throw ApiException(response.status.value, error, error.message)
       }
     }
   }

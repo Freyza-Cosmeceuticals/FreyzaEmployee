@@ -41,8 +41,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 class AppUpdateRepositoryImpl(
   private val context: Context,
@@ -59,7 +60,7 @@ class AppUpdateRepositoryImpl(
 
   override suspend fun checkForUpdate(force: Boolean): Result<AppUpdateInfo> {
     val now = System.currentTimeMillis()
-    val meta = withContext(Dispatchers.IO) { appMetaDao.getAppMeta() } ?: AppMetaEntity()
+    val meta = appMetaDao.getAppMeta() ?: AppMetaEntity()
 
     if (!force && (now - meta.lastVersionCheckAt) < Constants.TTL_VERSION_CHECK_MS) {
       Logger.d(TAG, "Skipping network update check; last check was within 12h")
@@ -77,78 +78,79 @@ class AppUpdateRepositoryImpl(
     }
 
     return safeApiCall(TAG, auth) { token ->
-      withContext(Dispatchers.IO) {
-        Logger.d(TAG, "Fetching latest app version from server")
+      Logger.d(TAG, "Fetching latest app version from server")
 
-        val versionResponse = httpClient.get("${appConfig.apiUrl}/api/app/version/latest") {
-          header(HttpHeaders.Authorization, "Bearer $token")
-        }
-
-        if (!versionResponse.status.isSuccess()) {
-          val error = try {
-            versionResponse.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = versionResponse.status.description)
-          }
-          Logger.e(TAG, "API Error: ${versionResponse.status} - $error")
-          throw ApiException(versionResponse.status.value, error, error.message)
-        }
-
-        val updateResponse = versionResponse.body<AppVersionResponseDto>()
-        val versionData = updateResponse.data
-          ?: throw Exception("Unable to fetch latest version")
-
-        val localBuildNumber = BuildConfig.VERSION_CODE
-        val hasUpdate = versionData.buildNumber > localBuildNumber
-
-        // Only record lastVersionCheckAt when there is NO update (app is up to date / installation succeeded).
-        // If an update is available, preserve meta.lastVersionCheckAt so future launch/resume checks are not blocked if installation fails.
-        val lastCheckTimestamp = if (!hasUpdate) now else meta.lastVersionCheckAt
-
-        appMetaDao.upsertAppMeta(
-          meta.copy(
-            lastVersionCheckAt = lastCheckTimestamp
-          )
-        )
-
-        Sentry.addBreadcrumb(Breadcrumb().apply {
-          category = "app.update"
-          message = "Version check completed"
-          setData("localBuildNumber", localBuildNumber)
-          setData("serverBuildNumber", versionData.buildNumber)
-          setData("hasUpdate", hasUpdate)
-          setData("isMandatory", versionData.isMandatory)
-          setData("downloadUrlLegacy", versionData.downloadUrl)
-        })
-
-        if (!hasUpdate) {
-          Logger.d(TAG, "App is up to date (local: $localBuildNumber, server: ${versionData.buildNumber})")
-          return@withContext versionData.toDomain(hasUpdate = false)
-        }
-
-        Logger.d(TAG, "Update available, fetching download link")
-        val downloadResponse = httpClient.get("${appConfig.apiUrl}/api/app/download") {
-          header(HttpHeaders.Authorization, "Bearer $token")
-          parameter("versionName", versionData.versionName)
-          parameter("buildNumber", versionData.buildNumber)
-        }
-
-        if (!downloadResponse.status.isSuccess()) {
-          val error = try {
-            downloadResponse.body<ApiErrorResponse>()
-          } catch (e: Exception) {
-            ApiErrorResponse(message = downloadResponse.status.description)
-          }
-          Logger.e(TAG, "Download link API Error: ${downloadResponse.status} - $error")
-          throw ApiException(downloadResponse.status.value, error, error.message)
-        }
-
-        val downloadResult = downloadResponse.body<AppDownloadResponseDto>()
-        val downloadData = downloadResult.data
-          ?: throw Exception("Unable to fetch update download link")
-
-        downloadData.toDomain(hasUpdate = true)
+      val versionResponse = httpClient.get("${appConfig.apiUrl}/api/app/version/latest") {
+        header(HttpHeaders.Authorization, "Bearer $token")
       }
+
+      if (!versionResponse.status.isSuccess()) {
+        val error = try {
+          versionResponse.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = versionResponse.status.description)
+        }
+        Logger.e(TAG, "API Error: ${versionResponse.status} - $error")
+        throw ApiException(versionResponse.status.value, error, error.message)
+      }
+
+      val updateResponse = versionResponse.body<AppVersionResponseDto>()
+      val versionData = updateResponse.data
+        ?: throw Exception("Unable to fetch latest version")
+
+      val localBuildNumber = BuildConfig.VERSION_CODE
+      val hasUpdate = versionData.buildNumber > localBuildNumber
+
+      // Only record lastVersionCheckAt when there is NO update (app is up to date / installation succeeded).
+      // If an update is available, preserve meta.lastVersionCheckAt so future launch/resume checks are not blocked if installation fails.
+      val lastCheckTimestamp = if (!hasUpdate) now else meta.lastVersionCheckAt
+
+      appMetaDao.upsertAppMeta(
+        meta.copy(
+          lastVersionCheckAt = lastCheckTimestamp
+        )
+      )
+
+      Sentry.addBreadcrumb(Breadcrumb().apply {
+        category = "app.update"
+        message = "Version check completed"
+        setData("localBuildNumber", localBuildNumber)
+        setData("serverBuildNumber", versionData.buildNumber)
+        setData("hasUpdate", hasUpdate)
+        setData("isMandatory", versionData.isMandatory)
+        setData("downloadUrlLegacy", versionData.downloadUrl)
+      })
+
+      if (!hasUpdate) {
+        Logger.d(
+          TAG,
+          "App is up to date (local: $localBuildNumber, server: ${versionData.buildNumber})"
+        )
+        return@safeApiCall versionData.toDomain(hasUpdate = false)
+      }
+
+      Logger.d(TAG, "Update available, fetching download link")
+      val downloadResponse = httpClient.get("${appConfig.apiUrl}/api/app/download") {
+        header(HttpHeaders.Authorization, "Bearer $token")
+        parameter("versionName", versionData.versionName)
+        parameter("buildNumber", versionData.buildNumber)
+      }
+
+      if (!downloadResponse.status.isSuccess()) {
+        val error = try {
+          downloadResponse.body<ApiErrorResponse>()
+        } catch (e: Exception) {
+          ApiErrorResponse(message = downloadResponse.status.description)
+        }
+        Logger.e(TAG, "Download link API Error: ${downloadResponse.status} - $error")
+        throw ApiException(downloadResponse.status.value, error, error.message)
+      }
+
+      val downloadResult = downloadResponse.body<AppDownloadResponseDto>()
+      val downloadData = downloadResult.data
+        ?: throw Exception("Unable to fetch update download link")
+
+      downloadData.toDomain(hasUpdate = true)
     }
   }
 
@@ -171,6 +173,10 @@ class AppUpdateRepositoryImpl(
         httpClient.prepareGet(downloadUrl) {
           headers.clear()
         }.execute { response ->
+          if (!response.status.isSuccess()) {
+            throw IOException("APK Download Failed: ${response.status}")
+          }
+
           val channel = response.bodyAsChannel()
           val contentLength = response.contentLength() ?: -1L
           var totalBytesRead = 0L
@@ -202,6 +208,9 @@ class AppUpdateRepositoryImpl(
           message = "APK download completed"
         })
         emit(DownloadProgress.Finished)
+      } catch (e: CancellationException) {
+        downloadSpan?.status = SpanStatus.CANCELLED
+        throw e
       } catch (e: Exception) {
         downloadSpan?.status = SpanStatus.INTERNAL_ERROR
         downloadSpan?.throwable = e
