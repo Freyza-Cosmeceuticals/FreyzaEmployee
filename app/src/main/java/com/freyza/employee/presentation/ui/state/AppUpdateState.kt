@@ -8,5 +8,5 @@ sealed class AppUpdateState {
   data class UpdateAvailable(val updateInfo: AppUpdateInfo) : AppUpdateState()
   data class Downloading(val updateInfo: AppUpdateInfo, val progress: Float) : AppUpdateState()
   data class ReadyToInstall(val updateInfo: AppUpdateInfo) : AppUpdateState()
-  data class Error(val message: String) : AppUpdateState()
+  data class Error(val message: String, val updateInfo: AppUpdateInfo? = null) : AppUpdateState()
 }

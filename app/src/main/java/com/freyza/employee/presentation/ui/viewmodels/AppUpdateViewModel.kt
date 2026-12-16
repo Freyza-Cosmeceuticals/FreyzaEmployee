@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.freyza.employee.core.Result
 import com.freyza.employee.core.util.Logger
+import com.freyza.employee.core.util.SnackbarManager
+import com.freyza.employee.domain.model.AppUpdateInfo
 import com.freyza.employee.domain.repository.AppUpdateRepository
 import com.freyza.employee.domain.repository.DownloadProgress
 import com.freyza.employee.presentation.ui.state.AppUpdateState
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 
 class AppUpdateViewModel(
   private val repository: AppUpdateRepository,
+  private val snackbarManager: SnackbarManager,
 ) : ViewModel() {
 
   companion object {
@@ -26,7 +29,7 @@ class AppUpdateViewModel(
   private val _uiState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
   val uiState: StateFlow<AppUpdateState> = _uiState.asStateFlow()
 
-  fun checkForUpdate() {
+  fun checkForUpdate(force: Boolean = false) {
     if (_uiState.value is AppUpdateState.Checking ||
       _uiState.value is AppUpdateState.Downloading ||
       _uiState.value is AppUpdateState.ReadyToInstall
@@ -35,20 +38,23 @@ class AppUpdateViewModel(
       return
     }
 
-    Logger.d(TAG, "Checking for updates")
+    Logger.d(TAG, "Checking for updates (force=$force)")
     _uiState.value = AppUpdateState.Checking
 
     val transaction = Sentry.startTransaction("checkForUpdate", "app.update.check")
 
     viewModelScope.launch {
-      when (val result = repository.checkForUpdate()) {
+      when (val result = repository.checkForUpdate(force = force)) {
         is Result.Success -> {
           if (result.data.hasUpdate) {
-            Logger.d(TAG, "Update available: ${result.data}")
+            Logger.i(TAG, "Update available: ${result.data}")
             _uiState.value = AppUpdateState.UpdateAvailable(result.data)
           } else {
             Logger.d(TAG, "Already up to date")
             _uiState.value = AppUpdateState.Idle
+            if (force) {
+              snackbarManager.showSuccess("App is already up to date")
+            }
           }
           transaction.status = SpanStatus.OK
           transaction.finish()
@@ -56,7 +62,12 @@ class AppUpdateViewModel(
 
         is Result.Error -> {
           Logger.e(TAG, "Update check failed: ${result.message}")
-          _uiState.value = AppUpdateState.Idle
+          if (force) {
+            _uiState.value = AppUpdateState.Error(result.message, updateInfo = null)
+            snackbarManager.showError("Failed to check for updates: ${result.message}")
+          } else {
+            _uiState.value = AppUpdateState.Idle
+          }
           transaction.status = SpanStatus.INTERNAL_ERROR
           transaction.finish()
         }
@@ -66,19 +77,22 @@ class AppUpdateViewModel(
     }
   }
 
-  fun startDownload() {
-    Logger.d(TAG, "Starting update download")
-
+  fun startDownload(targetInfo: AppUpdateInfo? = null) {
     val currentState = _uiState.value
-    if (currentState !is AppUpdateState.UpdateAvailable) return
+    val updateInfo = targetInfo ?: when (currentState) {
+      is AppUpdateState.UpdateAvailable -> currentState.updateInfo
+      is AppUpdateState.Error -> currentState.updateInfo
+      else -> null
+    } ?: return
 
-    val updateInfo = currentState.updateInfo
+    Logger.i(TAG, "Starting update download for version ${updateInfo.versionName}-${updateInfo.buildNumber}")
 
     Sentry.addBreadcrumb(Breadcrumb().apply {
       category = "ui.action"
       message = "User initiated update download"
       setData("version", updateInfo.versionName)
       setData("buildNumber", updateInfo.buildNumber)
+      setData("downloadUrl", updateInfo.downloadUrl)
       setData("isMandatory", updateInfo.isMandatory)
     })
 
@@ -86,6 +100,7 @@ class AppUpdateViewModel(
 
     viewModelScope.launch {
       try {
+        _uiState.value = AppUpdateState.Downloading(updateInfo, 0f)
         repository.downloadUpdate(updateInfo.downloadUrl).collect { progress ->
           when (progress) {
             is DownloadProgress.Progress -> {
@@ -101,7 +116,10 @@ class AppUpdateViewModel(
 
             is DownloadProgress.Error -> {
               Logger.e(TAG, "Download error: ${progress.message}")
-              _uiState.value = AppUpdateState.Error(progress.message)
+              _uiState.value = AppUpdateState.Error(
+                message = progress.message,
+                updateInfo = updateInfo
+              )
               transaction.status = SpanStatus.INTERNAL_ERROR
             }
           }
@@ -109,6 +127,10 @@ class AppUpdateViewModel(
       } catch (e: Exception) {
         transaction.status = SpanStatus.INTERNAL_ERROR
         transaction.throwable = e
+        _uiState.value = AppUpdateState.Error(
+          message = e.message ?: "Download failed",
+          updateInfo = updateInfo
+        )
       } finally {
         transaction.finish()
       }
@@ -116,23 +138,41 @@ class AppUpdateViewModel(
   }
 
   fun installUpdate() {
-    val currentState = _uiState.value
-    if (currentState !is AppUpdateState.ReadyToInstall) return
+    val updateInfo = when (val currentState = _uiState.value) {
+      is AppUpdateState.ReadyToInstall -> currentState.updateInfo
+      is AppUpdateState.Error -> currentState.updateInfo
+      else -> null
+    } ?: return
 
-    Logger.d(TAG, "Installing update")
+    Logger.i(TAG, "Installing update")
 
     Sentry.addBreadcrumb(Breadcrumb().apply {
       category = "ui.action"
       message = "User confirmed APK installation"
-      setData("version", currentState.updateInfo.versionName)
+      setData("version", updateInfo.versionName)
     })
 
     when (val result = repository.installUpdate()) {
       is Result.Error -> {
-        _uiState.value = AppUpdateState.Error(result.message)
+        _uiState.value = AppUpdateState.Error(
+          message = result.message,
+          updateInfo = updateInfo
+        )
       }
 
       else -> {}
+    }
+  }
+
+  fun retry() {
+    val currentState = _uiState.value
+    if (currentState !is AppUpdateState.Error) return
+
+    val updateInfo = currentState.updateInfo
+    if (updateInfo != null) {
+      startDownload(updateInfo)
+    } else {
+      checkForUpdate(force = true)
     }
   }
 

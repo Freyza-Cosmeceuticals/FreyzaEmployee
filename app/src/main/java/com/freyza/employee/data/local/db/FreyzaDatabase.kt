@@ -37,7 +37,7 @@ import com.freyza.employee.data.local.entities.UserEntity
     ExpenseDayRecordEntity::class,
     OtherExpenseItemEntity::class,
   ],
-  version = 3,
+  version = 4,
   exportSchema = false
 )
 @TypeConverters(Converters::class)

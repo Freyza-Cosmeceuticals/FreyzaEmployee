@@ -22,6 +22,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,7 +50,9 @@ import com.freyza.employee.presentation.ui.composables.VersionInfo
 import com.freyza.employee.presentation.ui.state.ProfileScreenUiState
 import com.freyza.employee.presentation.ui.state.dummyProfileScreenUiState
 import com.freyza.employee.presentation.ui.theme.FreyzaEmployeeTheme
+import com.freyza.employee.presentation.ui.viewmodels.AppUpdateViewModel
 import com.freyza.employee.presentation.ui.viewmodels.ProfileViewModel
+import org.koin.compose.viewmodel.koinActivityViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
 
@@ -57,6 +60,7 @@ import kotlin.time.Instant
 fun ProfileScreenRoute(
   modifier: Modifier = Modifier,
   viewModel: ProfileViewModel = koinViewModel(),
+  appUpdateViewModel: AppUpdateViewModel = koinActivityViewModel(),
   onNavigateToUnauthenticated: () -> Unit,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,6 +74,7 @@ fun ProfileScreenRoute(
       uiState = uiState,
       user = currentUser!!,
       onLogoutClicked = onNavigateToUnauthenticated,
+      onCheckForUpdate = { appUpdateViewModel.checkForUpdate(force = true) },
       onForceSync = viewModel::triggerForceSync,
       onNukeAndRebuild = viewModel::triggerNukeAndRebuild,
       modifier = modifier
@@ -82,9 +87,10 @@ fun ProfileScreen(
   uiState: ProfileScreenUiState,
   user: User,
   onLogoutClicked: () -> Unit,
+  onCheckForUpdate: () -> Unit,
+  modifier: Modifier = Modifier,
   onForceSync: () -> Unit = {},
   onNukeAndRebuild: () -> Unit = {},
-  modifier: Modifier = Modifier,
 ) {
   Scaffold(
     topBar = { FreyzaProfileAppBar() }) { paddingValues ->
@@ -177,19 +183,84 @@ fun ProfileScreen(
         HorizontalDivider()
 
         ListItem(
-          headlineContent = { Text("Change Password (Not Implemented)") },
+          headlineContent = { Text("Change Password") },
           tonalElevation = 8.dp,
           shadowElevation = 0.dp,
-          modifier = Modifier
-            .clip(
+          colors = ListItemDefaults.colors()
+            .copy(headlineColor = MaterialTheme.colorScheme.secondary),
+          modifier = Modifier.clip(
               RoundedCornerShape(
                 bottomStart = dimensionResource(R.dimen.default_spacing).times(4),
                 bottomEnd = dimensionResource(R.dimen.default_spacing).times(4)
               )
             )
-            .clickable {})
+        )
 
         Spacer(Modifier.height(dimensionResource(R.dimen.default_spacing).times(4)))
+      }
+
+      item("app_preferences") {
+        Text(
+          "App Preferences".uppercase(), style = MaterialTheme.typography.labelMedium.copy(
+            color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Start
+          ), modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+              horizontal = dimensionResource(R.dimen.default_spacing).times(2),
+              vertical = dimensionResource(R.dimen.default_spacing)
+            )
+        )
+
+        ListItem(
+          headlineContent = { Text("Check For Updates") },
+          tonalElevation = 8.dp,
+          shadowElevation = 0.dp,
+          modifier = Modifier
+            .clip(
+              RoundedCornerShape(
+                topStart = dimensionResource(R.dimen.default_spacing).times(4),
+                topEnd = dimensionResource(R.dimen.default_spacing).times(4)
+              )
+            )
+            .clickable { onCheckForUpdate() })
+
+        HorizontalDivider()
+
+        ListItem(
+          headlineContent = { Text("Language") },
+          tonalElevation = 8.dp,
+          shadowElevation = 0.dp,
+          colors = ListItemDefaults.colors()
+            .copy(headlineColor = MaterialTheme.colorScheme.secondary),
+          modifier = Modifier
+        )
+
+        HorizontalDivider()
+
+        ListItem(
+          headlineContent = { Text("Dark Mode") },
+          tonalElevation = 8.dp,
+          shadowElevation = 0.dp,
+          colors = ListItemDefaults.colors()
+            .copy(headlineColor = MaterialTheme.colorScheme.secondary),
+          modifier = Modifier
+        )
+
+        HorizontalDivider()
+
+        ListItem(
+          headlineContent = { Text("Permissions") },
+          tonalElevation = 8.dp,
+          shadowElevation = 0.dp,
+          colors = ListItemDefaults.colors()
+            .copy(headlineColor = MaterialTheme.colorScheme.secondary),
+          modifier = Modifier.clip(
+              RoundedCornerShape(
+                bottomStart = dimensionResource(R.dimen.default_spacing).times(4),
+                bottomEnd = dimensionResource(R.dimen.default_spacing).times(4)
+              )
+            )
+        )
       }
 
       item("data_sync") {
@@ -242,8 +313,6 @@ fun ProfileScreen(
         ListItem(
           headlineContent = { Text("App Metadata & Server Time") }, supportingContent = {
           val meta = uiState.appMeta
-          val verStr = meta?.serverVersion ?: "Unknown"
-          val buildStr = meta?.serverBuildNumber ?: 0L
           val offsetMs = meta?.serverTimeOffset ?: 0L
           val lastVerCheckStr = if (meta != null && meta.lastVersionCheckAt > 0L) {
             DateFormatter.format(Instant.fromEpochMilliseconds(meta.lastVersionCheckAt))
@@ -253,7 +322,7 @@ fun ProfileScreen(
           } else "Never"
 
           Text(
-            "Version: $verStr ($buildStr)\nLast Version Check: $lastVerCheckStr\nServer Offset: ${offsetMs}ms\nLast Time Sync: $lastTimeSyncStr",
+            "Last Version Check: $lastVerCheckStr\nServer Offset: ${offsetMs}ms\nLast Time Sync: $lastTimeSyncStr",
             style = MaterialTheme.typography.bodySmall
           )
         }, tonalElevation = 8.dp, shadowElevation = 0.dp
@@ -289,57 +358,6 @@ fun ProfileScreen(
             .clickable { onNukeAndRebuild() })
 
         Spacer(Modifier.height(dimensionResource(R.dimen.default_spacing).times(4)))
-      }
-
-      item("app_preferences") {
-        Text(
-          "App Preferences (Not Implemented)".uppercase(),
-          style = MaterialTheme.typography.labelMedium.copy(
-            color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Start
-          ),
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-              horizontal = dimensionResource(R.dimen.default_spacing).times(2),
-              vertical = dimensionResource(R.dimen.default_spacing)
-            )
-        )
-
-        ListItem(
-          headlineContent = { Text("Language") },
-          tonalElevation = 8.dp,
-          shadowElevation = 0.dp,
-          modifier = Modifier
-            .clip(
-              RoundedCornerShape(
-                topStart = dimensionResource(R.dimen.default_spacing).times(4),
-                topEnd = dimensionResource(R.dimen.default_spacing).times(4)
-              )
-            )
-            .clickable {})
-
-        HorizontalDivider()
-
-        ListItem(
-          headlineContent = { Text("Dark Mode") },
-          tonalElevation = 8.dp,
-          shadowElevation = 0.dp,
-          modifier = Modifier.clickable {})
-
-        HorizontalDivider()
-
-        ListItem(
-          headlineContent = { Text("Permissions") },
-          tonalElevation = 8.dp,
-          shadowElevation = 0.dp,
-          modifier = Modifier
-            .clip(
-              RoundedCornerShape(
-                bottomStart = dimensionResource(R.dimen.default_spacing).times(4),
-                bottomEnd = dimensionResource(R.dimen.default_spacing).times(4)
-              )
-            )
-            .clickable {})
       }
 
       item("logout_btn") {
@@ -470,6 +488,6 @@ private fun ProfileScreenPreview() {
       uiState = dummyProfileScreenUiState(),
       user = dummyUserEmployee(),
       onLogoutClicked = {},
-    )
+      onCheckForUpdate = {})
   }
 }

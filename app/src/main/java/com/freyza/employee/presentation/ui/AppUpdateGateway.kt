@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.freyza.employee.BuildConfig
 import com.freyza.employee.R
 import com.freyza.employee.domain.model.AppUpdateInfo
 import com.freyza.employee.domain.model.dummyAppUpdateInfoAvailable
@@ -78,9 +79,9 @@ fun AppUpdateGateway(
 
     is AppUpdateState.Error -> {
       AppUpdateScreen(
-        updateInfo = null,
+        updateInfo = state.updateInfo,
         state = state,
-        onPrimaryAction = { viewModel.dismissUpdate() },
+        onPrimaryAction = { viewModel.retry() },
         onDismiss = { viewModel.dismissUpdate() }
       )
     }
@@ -119,11 +120,13 @@ private fun AppUpdateScreen(
     ) {
       Column(
         modifier = Modifier
-          .fillMaxWidth()
+          .fillMaxSize()
           .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.SpaceAround
       ) {
+        Spacer(modifier = Modifier.weight(1f))
+
         // Header Icon
         Icon(
           painter = when (state) {
@@ -154,6 +157,18 @@ private fun AppUpdateScreen(
           textAlign = TextAlign.Center
         )
 
+        Text(
+          text = when {
+            state is AppUpdateState.Error -> "Please retry or contact support"
+            state is AppUpdateState.ReadyToInstall -> "Press Install Now to begin Installation"
+            state is AppUpdateState.Downloading -> "Please do not close the app"
+            isMandatory -> "Update to continue using the app"
+            else -> ""
+          },
+          style = MaterialTheme.typography.bodyMedium,
+          textAlign = TextAlign.Center
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
 
         // Version details / description
@@ -167,7 +182,7 @@ private fun AppUpdateScreen(
 
           updateInfo.fileSizeMb?.let { size ->
             Text(
-              text = "Size: %.1f MB".format(Locale.US, size),
+              text = "Download Size: %.1f MB".format(Locale.US, size),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -265,6 +280,14 @@ private fun AppUpdateScreen(
             }
           }
         }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Text(
+          text = "Current Version: ${BuildConfig.VERSION_NAME}-${BuildConfig.VERSION_CODE}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.secondary
+        )
       }
     }
   }

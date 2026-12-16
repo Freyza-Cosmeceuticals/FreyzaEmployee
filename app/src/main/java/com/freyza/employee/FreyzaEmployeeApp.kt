@@ -98,9 +98,6 @@ fun FreyzaEmployeeApp(
   LaunchedEffect(Unit) {
     sessionViewModel.checkAuth()
 
-    // Asynchronously launch non-critical tasks without blocking critical path auth check
-    launch { appUpdateViewModel.checkForUpdate() }
-
     snackbarManager.messages.collect { message ->
       val isError = message.type == SnackbarType.ERROR
       if (isError) {
@@ -128,6 +125,12 @@ fun FreyzaEmployeeApp(
       }
 
       activeJobs.add(job)
+    }
+  }
+
+  LaunchedEffect(authState) {
+    if (authState is AuthState.Authenticated) {
+      appUpdateViewModel.checkForUpdate()
     }
   }
 

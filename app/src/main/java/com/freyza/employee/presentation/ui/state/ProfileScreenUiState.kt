@@ -35,5 +35,5 @@ fun dummyProfileScreenUiState(serverTime: ServerTime = ServerTime()): ProfileScr
       SyncStateEntity("key3", 8, 1, SyncStatus.SYNCING),
       SyncStateEntity("key3", 1, 1, SyncStatus.IDLE)
     ),
-    appMeta = AppMetaEntity(1, "0.0.0", 1, 2, 3)
+    appMeta = AppMetaEntity(1, 1L, 2L, 3L)
   )

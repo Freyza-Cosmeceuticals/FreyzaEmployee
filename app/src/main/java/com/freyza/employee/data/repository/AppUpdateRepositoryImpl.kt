@@ -11,6 +11,7 @@ import com.freyza.employee.core.AppConfig
 import com.freyza.employee.core.Constants
 import com.freyza.employee.core.Result
 import com.freyza.employee.core.network.ApiErrorResponse
+import com.freyza.employee.core.network.ApiException
 import com.freyza.employee.core.network.safeApiCall
 import com.freyza.employee.core.util.Logger
 import com.freyza.employee.data.local.dao.AppMetaDao
@@ -56,11 +57,11 @@ class AppUpdateRepositoryImpl(
     private const val APK_NAME = "update.apk"
   }
 
-  override suspend fun checkForUpdate(): Result<AppUpdateInfo> {
+  override suspend fun checkForUpdate(force: Boolean): Result<AppUpdateInfo> {
     val now = System.currentTimeMillis()
     val meta = withContext(Dispatchers.IO) { appMetaDao.getAppMeta() } ?: AppMetaEntity()
 
-    if ((now - meta.lastVersionCheckAt) < Constants.TTL_VERSION_CHECK_MS) {
+    if (!force && (now - meta.lastVersionCheckAt) < Constants.TTL_VERSION_CHECK_MS) {
       Logger.d(TAG, "Skipping network update check; last check was within 12h")
       return Result.Success(
         AppUpdateInfo(
@@ -90,7 +91,7 @@ class AppUpdateRepositoryImpl(
             ApiErrorResponse(message = versionResponse.status.description)
           }
           Logger.e(TAG, "API Error: ${versionResponse.status} - $error")
-          throw Exception(error.message)
+          throw ApiException(versionResponse.status.value, error, error.message)
         }
 
         val updateResponse = versionResponse.body<AppVersionResponseDto>()
@@ -100,11 +101,13 @@ class AppUpdateRepositoryImpl(
         val localBuildNumber = BuildConfig.VERSION_CODE
         val hasUpdate = versionData.buildNumber > localBuildNumber
 
+        // Only record lastVersionCheckAt when there is NO update (app is up to date / installation succeeded).
+        // If an update is available, preserve meta.lastVersionCheckAt so future launch/resume checks are not blocked if installation fails.
+        val lastCheckTimestamp = if (!hasUpdate) now else meta.lastVersionCheckAt
+
         appMetaDao.upsertAppMeta(
           meta.copy(
-            lastVersionCheckAt = now,
-            serverVersion = versionData.versionName,
-            serverBuildNumber = versionData.buildNumber
+            lastVersionCheckAt = lastCheckTimestamp
           )
         )
 
@@ -137,7 +140,7 @@ class AppUpdateRepositoryImpl(
             ApiErrorResponse(message = downloadResponse.status.description)
           }
           Logger.e(TAG, "Download link API Error: ${downloadResponse.status} - $error")
-          throw Exception(error.message)
+          throw ApiException(downloadResponse.status.value, error, error.message)
         }
 
         val downloadResult = downloadResponse.body<AppDownloadResponseDto>()
